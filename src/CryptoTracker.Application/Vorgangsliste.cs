@@ -1,0 +1,101 @@
+using CryptoTracker.Domain;
+
+namespace CryptoTracker.Application;
+
+public enum Vorgangsart
+{
+    Kauf, Verkauf, Zahlung, Tausch, Umstellung, Transfer, Uebergabe, Zugang, LaufendeEinkunft, Unbelegt, Gebuehr, Geschenk, Verloren, Unbekannt, Fehltausch
+}
+
+/// <summary>Ein Vorgang für die Liste. Links steht, was weggeht, rechts, was ankommt.</summary>
+/// <param name="WertEur">Bezahlt, erlöst oder Marktwert; <c>null</c>, wenn kein Kurs vorliegt oder keiner nötig ist.</param>
+/// <param name="Topf">Woraus entnommen wurde, sonst wohin es kam; <c>null</c> bei beiden Töpfen.</param>
+/// <param name="Steuerpflichtig">Nach § 27b oder als Spekulation zu versteuern oder als Verlust anzusetzen.</param>
+/// <param name="Waehlbar">Es waren mehrere Posten da; welche davon gehen, lässt sich ändern.</param>
+/// <param name="Festgelegt">Die Person hat die Coins selbst gewählt oder bestätigt.</param>
+public sealed record Vorgangszeile(
+    string Id, DateTimeOffset Zeit, DateOnly Tag, Vorgangsart Art, string Person, string? NachPerson, string Walletname, string? NachWalletname,
+    string? VonSymbol, decimal? VonMenge, string? NachSymbol, decimal? NachMenge, decimal? WertEur, Topf? Topf, bool Steuerpflichtig, decimal? Gewinn,
+    string? Notiz, bool Waehlbar, bool Festgelegt);
+
+public static class Vorgangsliste
+{
+    /// <summary>Alle Vorgänge, der neueste zuerst.</summary>
+    public static IReadOnlyList<Vorgangszeile> Erstelle(Grundlage grundlage)
+    {
+        var namen = new Walletnamen(grundlage.Entscheidungen);
+        var realisierungen = grundlage.Ergebnis.Realisierungen.ToLookup(r => r.VorgangId);
+        var bewegungen = grundlage.Ergebnis.Bewegungen.ToLookup(b => b.VorgangId);
+        return grundlage.Uebernahme.Vorgaenge
+            .OrderByDescending(v => v.Zeit).ThenBy(v => v.Id, StringComparer.Ordinal)
+            .Select(v => Zeile(v, grundlage, namen, realisierungen[v.Id].ToList(), bewegungen[v.Id].ToList()))
+            .ToList();
+    }
+
+    public static Vorgangszeile? Finde(Grundlage grundlage, string id)
+        => grundlage.Uebernahme.Vorgaenge.FirstOrDefault(v => v.Id == id) is { } v
+            ? Zeile(v, grundlage, new Walletnamen(grundlage.Entscheidungen),
+                grundlage.Ergebnis.Realisierungen.Where(r => r.VorgangId == id).ToList(),
+                grundlage.Ergebnis.Bewegungen.Where(b => b.VorgangId == id).ToList())
+            : null;
+
+    private static Vorgangszeile Zeile(
+        Vorgang vorgang, Grundlage grundlage, Walletnamen namen, List<Realisierung> realisierungen, List<Bewegung> bewegungen)
+    {
+        var toepfe = bewegungen
+            .Where(b => b.Art != BewegungArt.Unbelegt || bewegungen.Count == 1)
+            .Select(b => grundlage.Ergebnis.Entstanden[(b.VonPostenId ?? b.NachPostenId)!].Topf).Distinct().ToList();
+        var pflichtig = realisierungen.Where(r => r.Behandlung != Behandlung.Steuerfrei).ToList();
+        var zeile = new Vorgangszeile(
+            vorgang.Id, vorgang.Zeit, Steuerregeln.Tag(vorgang.Zeit), default, "", null, "", null, null, null, null, null, null,
+            toepfe.Count == 1 ? toepfe[0] : null,
+            pflichtig.Count > 0,
+            pflichtig.Count == 0 || pflichtig.Any(r => r.Gewinn is null) ? null : Steuerregeln.AufCent(pflichtig.Sum(r => r.Gewinn!.Value)),
+            vorgang.Notiz, Zuordnen.Waehlbar(grundlage, vorgang.Id), grundlage.Buch.Gueltig(vorgang.Id) is not null);
+
+        Vorgangszeile In(string wallet) => zeile with { Person = namen.Person(wallet), Walletname = namen.Name(wallet) };
+
+        return vorgang switch
+        {
+            Kauf k => In(k.Wallet) with { Art = Vorgangsart.Kauf, NachSymbol = k.Symbol, NachMenge = k.Menge, WertEur = k.KostenEur },
+            Verkauf v => In(v.Wallet) with
+            {
+                Art = v.Zahlung ? Vorgangsart.Zahlung : Vorgangsart.Verkauf, VonSymbol = v.Symbol, VonMenge = v.Menge, WertEur = v.ErloesEur
+            },
+            Tausch t => In(t.Wallet) with
+            {
+                Art = t.Umstellung ? Vorgangsart.Umstellung : Vorgangsart.Tausch,
+                VonSymbol = t.Symbol, VonMenge = t.Menge, NachSymbol = t.NachSymbol, NachMenge = t.NachMenge, WertEur = t.MarktwertEur
+            },
+            Transfer t => In(t.VonWallet) with
+            {
+                Art = namen.Person(t.VonWallet) == namen.Person(t.NachWallet) ? Vorgangsart.Transfer : Vorgangsart.Uebergabe,
+                NachPerson = namen.Person(t.NachWallet), NachWalletname = namen.Name(t.NachWallet),
+                VonSymbol = t.Symbol, VonMenge = t.Menge, NachSymbol = t.Symbol, NachMenge = t.NachMenge
+            },
+            Zugang z => In(z.Wallet) with
+            {
+                Art = z.Art switch
+                {
+                    ZugangArt.OhneKosten => Vorgangsart.Zugang,
+                    ZugangArt.LaufendeEinkunft => Vorgangsart.LaufendeEinkunft,
+                    _ => Vorgangsart.Unbelegt
+                },
+                NachSymbol = z.Symbol, NachMenge = z.Menge, WertEur = z.WertEur
+            },
+            Abgang a => In(a.Wallet) with
+            {
+                Art = a.Art switch
+                {
+                    AbgangArt.Geschenk => Vorgangsart.Geschenk,
+                    AbgangArt.Gebuehr => Vorgangsart.Gebuehr,
+                    AbgangArt.Verloren => Vorgangsart.Verloren,
+                    AbgangArt.Schwund => Vorgangsart.Fehltausch,
+                    _ => Vorgangsart.Unbekannt
+                },
+                VonSymbol = a.Symbol, VonMenge = a.Menge
+            },
+            _ => throw new InvalidOperationException($"Unbekannter Vorgang {vorgang.GetType().Name}")
+        };
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "api-lokal", "runtimeExecutable": "dotnet", "runtimeArgs": ["run", "--project", "src/CryptoTracker.Api", "--launch-profile", "lokal"], "port": 5390 },
+    { "name": "api-beispiel", "runtimeExecutable": "dotnet", "runtimeArgs": ["run", "--project", "src/CryptoTracker.Api", "--launch-profile", "beispiel"], "port": 5391 },
+    { "name": "web", "runtimeExecutable": "npm.cmd", "runtimeArgs": ["--prefix", "src/CryptoTracker.Web", "run", "dev"], "port": 5373 }
+  ]
+}

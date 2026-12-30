@@ -3,6 +3,7 @@
 ## Projektstruktur & Modulorganisation
 - `CryptoTracker.slnx` ist der Einstiegspunkt der Solution.
 - `src/CryptoTracker` enthält den ASP.NET Core Host (API-Controller, Services, EF Core `DbContext`, `Migrations/` und geteilte UI-Komponenten).
+- `src/CryptoTracker.Domain`, `.Application`, `.Infrastructure`, `.Api` und `.Web` (React) sind der Neubau; Aufbau und Start stehen in `docs/KONZEPT.md`. Echte Daten liegen nur in `.lokal/` und kommen nie ins Repository, auch nicht in Tests oder Bilder.
 - `src/CryptoTracker.Client` ist die Blazor WebAssembly UI (Seiten unter `Pages/`, gemeinsame UI unter `Shared/`, statische Assets in `wwwroot/`).
 - `src/CryptoTracker.Tests` enthält xUnit-Tests (Importer-Tests liegen in `Importers/`).
 - `infra/` beinhaltet Azure-Deployment (Bicep-Templates).

@@ -1,0 +1,80 @@
+import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import type { Topf } from '../api/typen.ts'
+import { BestandSeite } from '../bestand/BestandSeite.tsx'
+import { FinanzamtSeite } from '../finanzamt/FinanzamtSeite.tsx'
+import { JahrSeite } from '../finanzamt/JahrSeite.tsx'
+import { BestandHerkunftSeite, VorgangSeite } from '../herkunft/HerkunftSeiten.tsx'
+import { KlaerungSeite } from '../klaerung/KlaerungSeite.tsx'
+import { PlanenSeite } from '../planen/PlanenSeite.tsx'
+import { filterarten, type Filterart } from '../vorgaenge/filter.ts'
+import { VorgaengeSeite } from '../vorgaenge/VorgaengeSeite.tsx'
+import { SicherungSeite } from '../sicherung/SicherungSeite.tsx'
+import { ZuordnenSeite } from '../zuordnen/ZuordnenSeite.tsx'
+import { Rahmen } from './Rahmen.tsx'
+
+const text = (wert: unknown) => (typeof wert === 'string' && wert !== '' ? wert : typeof wert === 'number' ? String(wert) : undefined)
+
+export interface Vorgangssuche {
+  person?: string
+  art?: Filterart
+  coin?: string
+  jahr?: string
+}
+
+const wurzel = createRootRoute({ component: Rahmen, notFoundComponent: () => <p className="py-16 text-center">Diese Seite gibt es nicht.</p> })
+
+const bestand = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/',
+  validateSearch: (suche: Record<string, unknown>): { person?: string } => ({ person: text(suche['person']) }),
+  component: BestandSeite,
+})
+
+const herkunft = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/herkunft',
+  validateSearch: (suche: Record<string, unknown>): { wallet: string; symbol: string; topf?: Topf } => ({
+    wallet: text(suche['wallet']) ?? '',
+    symbol: text(suche['symbol']) ?? '',
+    topf: suche['topf'] === 'Altbestand' || suche['topf'] === 'Neubestand' ? suche['topf'] : undefined,
+  }),
+  component: BestandHerkunftSeite,
+})
+
+const vorgaenge = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/vorgaenge',
+  validateSearch: (suche: Record<string, unknown>): Vorgangssuche => ({
+    person: text(suche['person']),
+    art: filterarten.find((a) => a === suche['art']),
+    coin: text(suche['coin']),
+    jahr: text(suche['jahr']),
+  }),
+  component: VorgaengeSeite,
+})
+
+const vorgang = createRoute({ getParentRoute: () => wurzel, path: '/vorgaenge/$id', component: VorgangSeite })
+const zuordnen = createRoute({ getParentRoute: () => wurzel, path: '/vorgaenge/$id/zuordnen', component: ZuordnenSeite })
+const planen = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/planen',
+  validateSearch: (suche: Record<string, unknown>): { wallet?: string; symbol?: string } => ({ wallet: text(suche['wallet']), symbol: text(suche['symbol']) }),
+  component: PlanenSeite,
+})
+const finanzamt = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/finanzamt',
+  validateSearch: (suche: Record<string, unknown>): { person?: string } => ({ person: text(suche['person']) }),
+  component: FinanzamtSeite,
+})
+const jahr = createRoute({ getParentRoute: () => wurzel, path: '/finanzamt/$person/$jahr', component: JahrSeite })
+const klaerung = createRoute({ getParentRoute: () => wurzel, path: '/zu-klaeren', component: KlaerungSeite })
+const sicherung = createRoute({ getParentRoute: () => wurzel, path: '/sicherung', component: SicherungSeite })
+
+export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung]), scrollRestoration: true })
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}

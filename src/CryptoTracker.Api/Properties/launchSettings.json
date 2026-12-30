@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "lokal": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5390",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development", "Daten__Ordner": "../../.lokal" }
+    },
+    "beispiel": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5391",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development", "Sicherung__Port": "5396" }
+    }
+  }
+}

@@ -1,0 +1,110 @@
+using CryptoTracker.Application;
+using CryptoTracker.Domain;
+using CryptoTracker.Domain.Uebernahme;
+
+namespace CryptoTracker.Infrastructure;
+
+/// <summary>Zwei erfundene Personen mit erfundenen Käufen, zum Ausprobieren und für Bilder.</summary>
+public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle
+{
+    private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_boerse", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger";
+
+    private readonly Lock _sperre = new();
+    private Grundlage _grundlage = Erstelle(Zuordnungsbuch.Leer);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _nachweise = new();
+
+    public Grundlage Lade() => _grundlage;
+
+    public void Lege(string name, byte[] inhalt) => _nachweise[name] = inhalt;
+
+    public byte[]? Hole(string name) => _nachweise.GetValueOrDefault(name);
+
+    private Sicherungseinstellung _sicherung = Sicherungseinstellung.Leer;
+    private DateTimeOffset _geaendert = DateTimeOffset.UtcNow;
+
+    public Datenabzug Abzug() => new(
+        [new Abzugsdatei("zuordnungen.json", System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(_grundlage.Buch)), .. _nachweise.Select(n => new Abzugsdatei("finanzamt/" + n.Key, n.Value))], _grundlage);
+
+    public DateTimeOffset LetzteAenderung() => _geaendert;
+
+    public Sicherungseinstellung Einstellung() => _sicherung;
+
+    public void Aendere(Func<Sicherungseinstellung, Sicherungseinstellung> aenderung)
+    {
+        lock (_sperre)
+            _sicherung = aenderung(_sicherung);
+    }
+
+    /// <summary>Bleibt nur bis zum Neustart erhalten.</summary>
+    public void Aendere(Func<Zuordnungsbuch, Zuordnungsbuch> aenderung)
+    {
+        lock (_sperre)
+            (_grundlage, _geaendert) = (Erstelle(aenderung(_grundlage.Buch)), DateTimeOffset.UtcNow);
+    }
+
+    public Task<Kursliste> LadeAsync(CancellationToken abbruch) => Task.FromResult(new Kursliste(
+        new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero),
+        new Dictionary<string, decimal> { ["BTC"] = 45000m, ["ETH"] = 1500m, ["ADA"] = 0.12m, ["SOL"] = 60m, ["USDC"] = 0.94m }));
+
+    private static Grundlage Erstelle(Zuordnungsbuch buch)
+    {
+        var id = 0;
+        var handel = new List<Handelszeile>();
+        var transaktionen = new List<Transaktionszeile>();
+
+        static DateTimeOffset Am(int jahr, int monat, int tag, int stunde = 12) => new(jahr, monat, tag, stunde, 0, 0, TimeSpan.Zero);
+        void Handel(DateTimeOffset zeit, string wallet, string von, decimal vonMenge, string nach, decimal nachMenge)
+            => handel.Add(new Handelszeile(++id, zeit, wallet, von, vonMenge, 0m, nach, nachMenge, 0m));
+        void Bewegung(DateTimeOffset zeit, string wallet, bool eingang, string symbol, decimal menge, decimal gebuehr = 0m, string? hash = null, string? kommentar = null)
+            => transaktionen.Add(new Transaktionszeile(++id, zeit, wallet, eingang, symbol, menge, gebuehr, hash, null, kommentar));
+        void Transfer(DateTimeOffset zeit, string von, string nach, string symbol, decimal menge, decimal gebuehr)
+        {
+            var hash = $"beispiel-{id}";
+            Bewegung(zeit, von, false, symbol, menge, gebuehr, hash);
+            Bewegung(zeit.AddMinutes(20), nach, true, symbol, menge - gebuehr, 0m, hash);
+        }
+
+        // Altbestand: Bitcoin gekauft, ein Teil über die Börse in Ethereum und Cardano getauscht.
+        Handel(Am(2017, 6, 12), MarktAnna, "EUR", 900m, "BTC", 0.4m);
+        Handel(Am(2018, 9, 3), MarktAnna, "EUR", 1200m, "BTC", 0.2m);
+        Transfer(Am(2018, 10, 1), MarktAnna, BoerseAnna, "BTC", 0.5m, 0.0005m);
+        Handel(Am(2018, 10, 2), BoerseAnna, "BTC", 0.2m, "ETH", 5m);
+        Handel(Am(2019, 2, 14), BoerseAnna, "BTC", 0.02m, "ADA", 1800m);
+        Handel(Am(2020, 5, 20), MarktAnna, "EUR", 400m, "ETH", 2m);
+        Transfer(Am(2020, 6, 1), MarktAnna, LedgerAnna, "ETH", 2m, 0.001m);
+        Transfer(Am(2020, 12, 1), BoerseAnna, LedgerAnna, "ETH", 5m, 0.002m);
+
+        // Neubestand: zwei Käufe, ein Teil weitergetauscht, ein Verkauf und eine Zahlung.
+        Handel(Am(2022, 11, 28), MarktAnna, "EUR", 1500m, "ETH", 1.25m);
+        Handel(Am(2023, 3, 8), MarktAnna, "EUR", 2100m, "ETH", 1.4m);
+        Transfer(Am(2023, 3, 9), MarktAnna, BoerseAnna, "ETH", 2.65m, 0.002m);
+        Handel(Am(2023, 9, 14), BoerseAnna, "ETH", 1m, "SOL", 85m);
+        Handel(Am(2024, 3, 11), BoerseAnna, "SOL", 30m, "USDC", 4400m);
+        Handel(Am(2024, 11, 22), BoerseAnna, "SOL", 20m, "EUR", 4600m);
+        Bewegung(Am(2025, 2, 3), BoerseAnna, false, "USDC", 40m, 0.5m, null, "Zahlung Hosting");
+        Bewegung(Am(2024, 6, 1), BoerseAnna, true, "SOL", 0.4m, 0m, null, "Staking");
+        Bewegung(Am(2025, 5, 5), BoerseAnna, true, "ADA", 55m, 0m, null, "Eingang ohne Beleg");
+
+        Handel(Am(2021, 1, 15), MarktBert, "EUR", 1000m, "BTC", 0.034m);
+        Handel(Am(2022, 12, 19), MarktBert, "EUR", 1600m, "BTC", 0.1m);
+        Transfer(Am(2022, 12, 20), MarktBert, LedgerBert, "BTC", 0.134m, 0.0001m);
+
+        var entscheidungen = new Entscheidungen
+        {
+            Wallets =
+            [
+                new Wallet(MarktAnna, "Anna"), new Wallet(BoerseAnna, "Anna"), new Wallet(LedgerAnna, "Anna", Topf.Altbestand),
+                new Wallet(MarktBert, "Bert"), new Wallet(LedgerBert, "Bert")
+            ],
+            Walletnamen = new Dictionary<string, string>
+            {
+                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Börse", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger"
+            },
+            Regeln = [new Kommentarregel("Zahlung", false, Einstufung.Zahlung), new Kommentarregel("Staking", true, Einstufung.OhneKosten)],
+            OffenePunkte = [new OffenerPunkt("Kontoauszug 2025 fehlt", "Der Auszug der Börse reicht nur bis Ende 2024.")]
+        };
+        var kurse = new Dictionary<string, decimal?> { [Grundlage.Kursschluessel("USDC", new DateOnly(2025, 2, 3))] = 0.97m };
+        return Grundlage.Berechne(entscheidungen, handel, transaktionen, kurse, buch, beispiel: true);
+    }
+}

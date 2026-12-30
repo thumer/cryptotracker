@@ -1,0 +1,361 @@
+// Was die API liefert; die Namen stehen gleich in CryptoTracker.Application.
+export type Topf = 'Altbestand' | 'Neubestand'
+export type Behandlung = 'Kryptoeinkunft' | 'Spekulation' | 'Steuerfrei'
+
+export interface Stand {
+  beispiel: boolean
+  personen: string[]
+  datenBis: string | null
+}
+
+export interface Platz {
+  wallet: string
+  walletname: string
+  topf: Topf
+  menge: number
+  posten: number
+  kosten: number | null
+  einstand: number
+  wert: number | null
+  steuer: number | null
+}
+
+export interface Coin {
+  symbol: string
+  menge: number
+  kurs: number | null
+  wert: number | null
+  einstand: number
+  plaetze: Platz[]
+}
+
+export interface Topfsumme {
+  wert: number
+  einstand: number
+  steuer: number | null
+  ohneKurs: string[]
+}
+
+export interface Personenbestand {
+  person: string
+  wert: number
+  altbestand: Topfsumme
+  neubestand: Topfsumme
+  coins: Coin[]
+}
+
+export interface Bestand {
+  kursstand: string | null
+  personen: Personenbestand[]
+}
+
+export type StationArt =
+  | 'Kauf' | 'Zugang' | 'Unbelegt' | 'Tausch' | 'Transfer' | 'Uebergabe' | 'Heute' | 'Verkauf' | 'Zahlung' | 'Abgang'
+
+export interface Station {
+  id: string
+  spalte: number
+  art: StationArt
+  von: string
+  bis: string
+  walletname: string
+  person: string
+  symbol: string
+  menge: number
+  einstand: number
+  topf: Topf | null
+  vorgaenge: string[]
+}
+
+export interface Fadenschritt {
+  stationId: string
+  art: StationArt
+  tag: string
+  vorgangId: string | null
+  walletname: string
+  person: string
+  symbol: string
+  menge: number
+}
+
+export interface Faden {
+  einstand: number
+  topf: Topf
+  angeschafft: string
+  schritte: Fadenschritt[]
+}
+
+export interface Flussbild {
+  stationen: Station[]
+  faeden: Faden[]
+}
+
+export type Vorgangsart =
+  | 'Kauf' | 'Verkauf' | 'Zahlung' | 'Tausch' | 'Umstellung' | 'Transfer' | 'Uebergabe' | 'Zugang' | 'LaufendeEinkunft'
+  | 'Unbelegt' | 'Gebuehr' | 'Geschenk' | 'Verloren' | 'Unbekannt' | 'Fehltausch'
+
+export interface Vorgangszeile {
+  id: string
+  zeit: string
+  tag: string
+  art: Vorgangsart
+  person: string
+  nachPerson: string | null
+  walletname: string
+  nachWalletname: string | null
+  vonSymbol: string | null
+  vonMenge: number | null
+  nachSymbol: string | null
+  nachMenge: number | null
+  wertEur: number | null
+  topf: Topf | null
+  steuerpflichtig: boolean
+  gewinn: number | null
+  notiz: string | null
+  /** Es waren mehrere Posten da; welche davon gehen, lässt sich ändern. */
+  waehlbar: boolean
+  /** Die Person hat die Coins selbst gewählt oder bestätigt. */
+  festgelegt: boolean
+}
+
+export interface Ergebnisteil {
+  postenId: string
+  topf: Topf
+  angeschafft: string
+  menge: number
+  erloes: number | null
+  kosten: number | null
+  gewinn: number | null
+  behandlung: Behandlung
+}
+
+export interface Herkunft {
+  symbol: string
+  menge: number
+  einstand: number
+  saetze: string[]
+  bild: Flussbild
+  platz: Platz | null
+  person: string | null
+  vorgang: Vorgangszeile | null
+  teile: Ergebnisteil[]
+}
+
+export type KlaerungArt =
+  | 'NichtEingeordnet' | 'BestandReichtNicht' | 'HerkunftUnbelegt' | 'VerbleibUnbekannt' | 'KursFehlt' | 'ZuordnungPasstNicht' | 'AltbestandVerwendet'
+
+export interface Klaerpunkt {
+  art: KlaerungArt
+  vorgangId: string
+  tag: string
+  person: string
+  walletname: string
+  symbol: string
+  menge: number
+  betroffen: number | null
+  notiz: string | null
+}
+
+export interface Klaerung {
+  notizen: { titel: string; text: string }[]
+  offen: Klaerpunkt[]
+  erledigt: Klaerpunkt[]
+  fehlendeKurse: string[]
+}
+
+export interface Zuordnungsteil {
+  postenId: string
+  menge: number
+}
+
+export type Beginnart = 'Kauf' | 'Zugang' | 'Unbelegt'
+
+export interface Postenwahl {
+  id: string
+  topf: Topf
+  angeschafft: string
+  menge: number
+  gewaehlt: number
+  standard: number
+  kosten: number | null
+  einstand: number
+  herkunft: { art: Beginnart; tag: string; walletname: string; symbole: string[] }
+}
+
+export interface Zuordnungseintrag {
+  vorgangId: string
+  zeit: string
+  /** null: ab hier gilt wieder die Standardregel. */
+  teile: Zuordnungsteil[] | null
+  altbestandFreigegeben: boolean
+  begruendung: string | null
+}
+
+export interface Zuordnung {
+  vorgang: Vorgangszeile
+  symbol: string
+  gesucht: number
+  freigabe: boolean
+  nurHerkunft: boolean
+  posten: Postenwahl[]
+  eintrag: Zuordnungseintrag | null
+  verlauf: Zuordnungseintrag[]
+  vorschlag: { vormerkungId: string; tag: string; teile: Zuordnungsteil[] } | null
+  /** Warum sich nichts mehr ändern lässt; sonst null. */
+  festgeschrieben: string | null
+}
+
+export interface Zuordnungseingabe {
+  teile: Zuordnungsteil[]
+  altbestandFreigegeben: boolean
+  begruendung?: string
+}
+
+export interface Wirkung {
+  teile: Ergebnisteil[]
+  gewinn: number | null
+  jahre: { person: string; jahr: number; gewinnVorher: number | null; gewinnNachher: number | null; steuerVorher: number; steuerNachher: number }[]
+  bestand: { person: string; symbol: string; topf: Topf; vorher: number; nachher: number }[]
+  passtNichtMehr: Vorgangszeile[]
+  /** Warum sich nichts mehr ändern lässt; sonst null. */
+  festgeschrieben: string | null
+}
+
+export interface Planauftrag {
+  wallet: string
+  symbol: string
+  menge: number
+  kurs: number
+  altbestandFreigegeben: boolean
+  teile?: Zuordnungsteil[]
+}
+
+export interface Plan {
+  person: string
+  walletname: string
+  frei: number
+  gesperrt: number
+  nurHerkunft: boolean
+  posten: Postenwahl[]
+  teile: Ergebnisteil[]
+  fehlmenge: number
+  erloes: number
+  kosten: number | null
+  gewinn: number | null
+  steuer: number | null
+  jahr: number
+  imJahrBisher: number
+  zusaetzlicheSteuer: number | null
+  bleibt: number | null
+}
+
+export interface Vormerkungsansicht {
+  vormerkung: {
+    id: string
+    wallet: string
+    symbol: string
+    menge: number
+    kurs: number
+    altbestandFreigegeben: boolean
+    erloes: number
+    gewinn: number | null
+    steuer: number | null
+    notiz: string | null
+  }
+  person: string
+  walletname: string
+  tag: string
+  passenderVorgang: Vorgangszeile | null
+}
+
+export interface Jahresergebnis {
+  kz171: number
+  kz172: number
+  kz173: number
+  kz174: number
+  kz175: number
+  kz176: number
+  spekulation: number
+  steuerfreierErloes: number
+  davonZahlungen: number
+  vollstaendig: boolean
+  offeneSteuer: number
+}
+
+export type Erklaerungsbedarf = 'Nichts' | 'Kleinbetrag' | 'NurVerlust' | 'Unklar' | 'Erklaeren'
+
+export interface Jahreszeile {
+  person: string
+  jahr: number
+  laeuft: boolean
+  ergebnis: Jahresergebnis
+  bedarf: Erklaerungsbedarf
+  veraeusserungen: number
+  festgeschrieben: string | null
+  weichtAb: boolean
+}
+
+export interface Veraeusserung {
+  vorgangId: string
+  tag: string
+  art: 'Verkauf' | 'Zahlung' | 'Tausch'
+  walletname: string
+  symbol: string
+  menge: number
+  nachSymbol: string | null
+  erloes: number | null
+  kosten: number | null
+  gewinn: number | null
+  teile: { topf: Topf; behandlung: Behandlung; kennzahl: number | null }[]
+}
+
+export interface Bestandszeile {
+  symbol: string
+  walletname: string
+  topf: Topf
+  anfang: number
+  ende: number
+  kostenEnde: number | null
+}
+
+export interface Fassung {
+  fassung: number
+  zeit: string
+  ergebnis: Jahresergebnis
+  gueltig: boolean
+  geoeffnet: string | null
+  grund: string | null
+}
+
+export interface Jahr {
+  nachweis: {
+    person: string
+    jahr: number
+    mitKennzahlen: boolean
+    ergebnis: Jahresergebnis
+    einschaetzung: { bedarf: Erklaerungsbedarf; saetze: string[] }
+    veraeusserungen: Veraeusserung[]
+    bestand: Bestandszeile[]
+    offen: string[]
+    hinweise: string[]
+  }
+  /** Was sich seit dem Festschreiben geändert hat. */
+  abweichung: string | null
+  /** Warum sich das Jahr jetzt nicht festschreiben lässt. */
+  sperrgrund: string | null
+  fassungen: Fassung[]
+}
+
+export type Sicherungslage = 'NichtEingerichtet' | 'Wartet' | 'Aktuell' | 'Ueberfaellig'
+
+export interface Sicherung {
+  lage: Sicherungslage
+  schluessel: { kennung: string; seit: string } | null
+  /** fehler: warum die NAS gerade nichts abholen kann. */
+  zugang: { adresse: string; port: number; seit: string; fehler: string | null } | null
+  /** Die neueste zuerst; lesbar mit dem heutigen Schlüssel. */
+  laeufe: { zeit: string; bytes: number; lesbar: boolean }[]
+  letzteAenderung: string
+  /** Vorschläge für die Adresse dieses Rechners. */
+  adressen: string[]
+}

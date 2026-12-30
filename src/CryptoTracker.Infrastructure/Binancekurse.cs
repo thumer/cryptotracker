@@ -1,0 +1,92 @@
+using System.Globalization;
+using System.Text.Json;
+using CryptoTracker.Application;
+
+namespace CryptoTracker.Infrastructure;
+
+/// <summary>
+/// Öffentliche Kurse der Börse. Die aktuellen kommen immer für alle Coins auf einmal; welche davon im Bestand sind, bleibt hier.
+/// </summary>
+public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquelle
+{
+    private const string Adresse = "https://data-api.binance.vision/api/v3/";
+    private static readonly TimeSpan Gueltig = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NachFehler = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _sperre = new(1, 1);
+    private Kursliste _kurse = Kursliste.Leer;
+    private DateTimeOffset _naechsterAbruf = DateTimeOffset.MinValue;
+
+    /// <summary>Höchstens alle zehn Minuten neu. Ohne Verbindung bleiben die letzten Kurse mit ihrem alten Stand.</summary>
+    public async Task<Kursliste> LadeAsync(CancellationToken abbruch)
+    {
+        await _sperre.WaitAsync(abbruch);
+        try
+        {
+            if (uhr.GetUtcNow() < _naechsterAbruf)
+                return _kurse;
+            try
+            {
+                using var frist = CancellationTokenSource.CreateLinkedTokenSource(abbruch);
+                frist.CancelAfter(TimeSpan.FromSeconds(8));
+                await using var strom = await http.GetStreamAsync($"{Adresse}ticker/price", frist.Token);
+                using var dokument = await JsonDocument.ParseAsync(strom, cancellationToken: frist.Token);
+                _kurse = new Kursliste(uhr.GetUtcNow(), InEuro(dokument.RootElement.EnumerateArray()
+                    .ToDictionary(e => e.GetProperty("symbol").GetString()!, e => Zahl(e.GetProperty("price").GetString()!))));
+                _naechsterAbruf = uhr.GetUtcNow() + Gueltig;
+            }
+            catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !abbruch.IsCancellationRequested))
+            {
+                _naechsterAbruf = uhr.GetUtcNow() + NachFehler;
+            }
+
+            return _kurse;
+        }
+        finally
+        {
+            _sperre.Release();
+        }
+    }
+
+    /// <summary>Direkt gegen Euro, sonst über den Dollar.</summary>
+    public static IReadOnlyDictionary<string, decimal> InEuro(IReadOnlyDictionary<string, decimal> paare)
+    {
+        var euro = new Dictionary<string, decimal>();
+        if (paare.GetValueOrDefault("EURUSDT") is var dollar and > 0m)
+        {
+            foreach (var (paar, kurs) in paare)
+                if (paar.EndsWith("USDT", StringComparison.Ordinal) && kurs > 0m)
+                    euro[paar[..^4]] = kurs / dollar;
+            euro["USDT"] = 1m / dollar;
+            euro.Remove("EUR");
+        }
+
+        foreach (var (paar, kurs) in paare)
+            if (paar.EndsWith("EUR", StringComparison.Ordinal) && kurs > 0m)
+                euro[paar[..^3]] = kurs;
+        return euro;
+    }
+
+    /// <summary>Schlusskurs eines Tages in Euro; <c>null</c>, wenn die Börse den Coin an diesem Tag nicht gehandelt hat.</summary>
+    public async Task<decimal?> TageskursAsync(string symbol, DateOnly tag)
+    {
+        var dollar = symbol is "USDT" or "USDC" or "BUSD" or "FDUSD";
+        var kurs = dollar ? null : await Schluss(symbol + "EUR", tag);
+        return kurs ?? (dollar ? 1m : await Schluss(symbol + "USDT", tag)) / await Schluss("EURUSDT", tag);
+    }
+
+    private async Task<decimal?> Schluss(string paar, DateOnly tag)
+    {
+        var start = new DateTimeOffset(tag.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).ToUnixTimeMilliseconds();
+        using var antwort = await http.GetAsync($"{Adresse}klines?symbol={paar}&interval=1d&startTime={start}&limit=1");
+        if (!antwort.IsSuccessStatusCode)
+            return null;
+        using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
+        // Gibt es den Tag nicht, liefert die Börse den nächsten; der zählt nicht.
+        return dokument.RootElement.GetArrayLength() == 0 || dokument.RootElement[0][0].GetInt64() != start
+            ? null
+            : Zahl(dokument.RootElement[0][4].GetString()!);
+    }
+
+    private static decimal Zahl(string text) => decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+}
