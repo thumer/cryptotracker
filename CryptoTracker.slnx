@@ -7,6 +7,14 @@
   <Folder Name="/tests/">
     <Project Path="src/CryptoTracker.Tests/CryptoTracker.Tests.csproj" />
   </Folder>
+  <Project Path="src/CryptoTracker.Anmeldung.Tests/CryptoTracker.Anmeldung.Tests.csproj" />
+  <Project Path="src/CryptoTracker.Api/CryptoTracker.Api.csproj" />
+  <Project Path="src/CryptoTracker.Application/CryptoTracker.Application.csproj" />
   <Project Path="src/CryptoTracker.Client/CryptoTracker.Client.csproj" />
+  <Project Path="src/CryptoTracker.DbMigrator/CryptoTracker.DbMigrator.csproj" />
+  <Project Path="src/CryptoTracker.Domain/CryptoTracker.Domain.csproj" />
+  <Project Path="src/CryptoTracker.Infrastructure/CryptoTracker.Infrastructure.csproj" />
   <Project Path="src/CryptoTracker/CryptoTracker.csproj" />
+  <Project Path="tools/CryptoTracker.Sicherung/CryptoTracker.Sicherung.csproj" />
+  <Project Path="tools/CryptoTracker.Uebernahme/CryptoTracker.Uebernahme.csproj" />
 </Solution>

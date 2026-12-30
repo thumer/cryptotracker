@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "datenbank": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5392",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ConnectionStrings__Database": "Server=(localdb)\\MSSQLLocalDB;Database=Cryptotracker_Dev;Integrated Security=true;TrustServerCertificate=true",
+        "App__InitialAdminEmail": "admin@example.org"
+      }
+    },
+    "beispiel": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5391",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development", "App__Mode": "Demo" }
+    },
+    "lokal": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5390",
+      "environmentVariables": { "ASPNETCORE_ENVIRONMENT": "Development", "App__Mode": "Lokal", "Daten__Ordner": "../../.lokal" }
+    }
+  }
+}

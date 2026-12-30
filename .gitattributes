@@ -105,3 +105,4 @@
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
 
+*.cmd text eol=crlf

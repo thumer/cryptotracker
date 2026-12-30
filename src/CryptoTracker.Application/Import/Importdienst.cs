@@ -1,0 +1,250 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using CryptoTracker.Domain;
+using CryptoTracker.Domain.Uebernahme;
+
+namespace CryptoTracker.Application.Import;
+
+/// <param name="Nr">Zum Auswählen; zählt nur innerhalb dieser Vorschau.</param>
+/// <param name="Zeit">Der wirkliche Zeitpunkt, auch bei einem Wallet, das seine Zeiten als Ortszeit speichert.</param>
+public sealed record Vorschauzeile(int Nr, DateTimeOffset Zeit, string Datei, Zeilenzustand Zustand, string? Grund, Fund Fund);
+
+/// <summary>Bestand eines Coins in diesem Wallet, wenn alle neuen Zeilen gespeichert sind.</summary>
+/// <param name="LautBoerse">Nur beim direkten Abruf bekannt.</param>
+public sealed record Walletbestand(string Symbol, decimal Vorher, decimal Nachher, decimal? LautBoerse);
+
+/// <param name="Hinweise">Was an der Auswahl der Dateien oder des Wallets auffällt.</param>
+/// <param name="Sperre">Welches festgeschriebene Jahr die neuen Zeilen ändern würden.</param>
+public sealed record Importvorschau(
+    string Id, string Wallet, IReadOnlyList<Vorschauzeile> Zeilen, IReadOnlyList<Walletbestand> Bestand, IReadOnlyList<string> Hinweise, string? Sperre);
+
+/// <param name="Einzuordnen">So viele neue Ein- und Ausgänge muss eine Person noch einordnen.</param>
+/// <param name="KurseFehlen">Tageskurse, die nicht zu holen waren.</param>
+public sealed record Importergebnis(string Id, int Gespeichert, int Einzuordnen, int KurseFehlen);
+
+/// <summary>Der Vorgang passt nicht; der Text sagt, was zu tun ist.</summary>
+public sealed class Importablehnung(string text) : Exception(text);
+
+/// <summary>Von der Datei bis zur gespeicherten Zeile. Gespeichert wird nur, was eine Person in der Vorschau bestätigt hat.</summary>
+public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage, ITageskurse tageskurse, TimeProvider uhr)
+{
+    private static readonly TimeZoneInfo Wien = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
+
+    private sealed record Offen(Importvorschau Vorschau, string Quelle, IReadOnlyList<Abzugsdatei> Originale, IReadOnlyList<Importdatei> Dateien, int Stand);
+
+    private readonly ConcurrentQueue<Offen> _offen = new();
+
+    /// <param name="kontostand">Was die Börse selbst als Bestand nennt.</param>
+    public Importvorschau Pruefe(string wallet, IReadOnlyList<Gelesen> gelesen, IReadOnlyList<Abzugsdatei> originale, IReadOnlyDictionary<string, decimal>? kontostand = null)
+    {
+        var grundlage = quelle.Lade();
+        var e = grundlage.Entscheidungen;
+        if (e.Wallets.All(w => w.Name != wallet))
+            throw new Importablehnung("Dieses Wallet gibt es nicht. Bitte die Seite neu laden.");
+
+        var alle = ablage.Zeilen();
+        var zeilen = new List<Vorschauzeile>();
+        // Die genaueste Liste zuerst: Steht dieselbe Bewegung auch im Kontoauszug, gilt sie dort als schon vorhanden.
+        var bekannt = ImWallet(alle, e, wallet);
+        foreach (var datei in gelesen.OrderBy(g => g.Rang).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var abgeglichen = Abgleich.Vergleiche(datei.Funde.Select(f => Passend(f, e, wallet)).OrderBy(f => f.Zeit).ToList(), bekannt);
+            var erste = zeilen.Count;
+            zeilen.AddRange(abgeglichen.Select((a, i) => new Vorschauzeile(erste + i, Weltzeit(a.Fund.Zeit, e, wallet), datei.Name, a.Zustand, a.Grund, a.Fund)));
+            bekannt = Mit(bekannt, abgeglichen.Where(a => a.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen).Select(a => a.Fund));
+        }
+
+        var buch = ablage.Importbuch();
+        var nachher = ablage.Probe(buch.Mit(Lauf("", wallet, "", [], zeilen.Where(z => z.Zustand == Zeilenzustand.Neu).Select(z => z.Fund))));
+        var vorschau = new Importvorschau(
+            Guid.NewGuid().ToString("n"), wallet, zeilen, Wirkung(grundlage, nachher, wallet, zeilen, kontostand),
+            Hinweise(grundlage, alle, wallet, gelesen, zeilen).ToList(), Jahressperre.Beruehrt(grundlage, nachher));
+
+        _offen.Enqueue(new Offen(
+            vorschau, string.Join(", ", gelesen.Select(g => g.Anbieter is null ? g.Art : $"{g.Anbieter}: {g.Art}").Distinct()), originale,
+            originale.Select(o => new Importdatei(o.Name, Pruefsumme(o.Inhalt))).ToList(), buch.NaechsteId));
+        while (_offen.Count > 5)
+            _offen.TryDequeue(out _);
+        return vorschau;
+    }
+
+    public async Task<Importergebnis> SpeichereAsync(string id, IReadOnlyCollection<int> nummern, CancellationToken abbruch)
+    {
+        var offen = _offen.FirstOrDefault(o => o.Vorschau.Id == id)
+            ?? throw new Importablehnung("Diese Vorschau gibt es nicht mehr. Bitte die Dateien noch einmal einlesen.");
+        var gewaehlt = offen.Vorschau.Zeilen.Where(z => nummern.Contains(z.Nr) && (z.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen)).ToList();
+        if (gewaehlt.Count == 0)
+            throw new Importablehnung("Es ist keine Zeile ausgewählt.");
+
+        var vorher = quelle.Lade();
+        var lauf = Lauf(id, offen.Vorschau.Wallet, offen.Quelle, offen.Dateien, gewaehlt.Select(z => z.Fund));
+        if (Jahressperre.Beruehrt(vorher, ablage.Probe(ablage.Importbuch().Mit(lauf))) is { } sperre)
+            throw new Importablehnung(sperre);
+
+        ablage.Aendere(buch => buch.NaechsteId == offen.Stand
+            ? buch.Mit(lauf)
+            : throw new Importablehnung("Inzwischen wurde etwas anderes eingelesen. Bitte die Vorschau neu erstellen."), offen.Originale);
+
+        var fehlen = await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
+        var neueIds = ablage.Importbuch().Importe.First(i => i.Id == id).Transaktionen.Select(t => t.Id).ToHashSet();
+        return new Importergebnis(id, gewaehlt.Count, quelle.Lade().Uebernahme.Klaerfaelle.Count(k => neueIds.Contains(k.Zeile.Id)), fehlen);
+    }
+
+    /// <summary>Nimmt einen Import zurück, als hätte es ihn nie gegeben.</summary>
+    public void Verwirf(string importId)
+    {
+        var buch = ablage.Importbuch();
+        if (buch.Importe.All(i => i.Id != importId))
+            throw new Importablehnung("Diesen Import gibt es nicht mehr.");
+        Aendere(b => b.Ohne(importId));
+    }
+
+    /// <returns>Der interne Name.</returns>
+    public string LegeWalletAn(string? anzeige, string? person)
+    {
+        var name = anzeige?.Trim() ?? "";
+        var e = quelle.Lade().Entscheidungen;
+        if (name.Length is 0 or > 60)
+            throw new Importablehnung("Bitte einen Namen mit höchstens 60 Zeichen angeben.");
+        if (e.Wallets.All(w => w.Person != person))
+            throw new Importablehnung("Bitte wählen, wem das Wallet gehört.");
+        var namen = new Walletnamen(e);
+        if (e.Wallets.Any(w => w.Person == person && string.Equals(namen.Name(w.Name), name, StringComparison.OrdinalIgnoreCase)))
+            throw new Importablehnung($"{person} hat schon ein Wallet mit diesem Namen.");
+        var neu = new NeuesWallet($"eigen_{Guid.NewGuid().ToString("n")[..8]}", person!, name);
+        ablage.Aendere(b => b.Mit(neu));
+        return neu.Name;
+    }
+
+    /// <summary>Legt fest, was ein Ein- oder Ausgang war; ohne Angabe ist er wieder offen.</summary>
+    public async Task OrdneEinAsync(string vorgangId, Einstufung? einstufung, string? gegenwallet, CancellationToken abbruch)
+    {
+        var zeile = ablage.Zeilen().Transaktionen.FirstOrDefault(t => Uebernehmer.TransaktionId(t.Id) == vorgangId);
+        var vorher = quelle.Lade();
+        var buch = ablage.Importbuch();
+        // Was in den übernommenen Daten schon festgelegt ist, hat dort seinen Beleg und wird hier nicht überschrieben.
+        if (zeile is null || (vorher.Uebernahme.Klaerfaelle.All(k => k.Zeile.Id != zeile.Id) && !buch.Einstufungen.ContainsKey(zeile.Id) && !buch.Gegenwallets.ContainsKey(zeile.Id)))
+            throw new Importablehnung("Dieser Vorgang ist schon eingeordnet.");
+        if (gegenwallet is not null && (gegenwallet == zeile.Wallet || vorher.Entscheidungen.Wallets.All(w => w.Name != gegenwallet)))
+            throw new Importablehnung("Bitte ein anderes eigenes Wallet wählen.");
+        if (einstufung is { } art && !Moeglich(zeile.Eingang).Contains(art))
+            throw new Importablehnung("Das passt nicht zu dieser Bewegung.");
+        Aendere(b => b.MitEinordnung(zeile.Id, einstufung, gegenwallet));
+        await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
+    }
+
+    public static IReadOnlyList<Einstufung> Moeglich(bool eingang) => eingang
+        ? [Einstufung.OhneKosten, Einstufung.LaufendeEinkunft, Einstufung.Unbelegt]
+        : [Einstufung.Zahlung, Einstufung.Geschenk, Einstufung.Verloren, Einstufung.Gebuehr, Einstufung.Unbekannt];
+
+    /// <summary>Holt Tageskurse, die durch eine Änderung nötig wurden.</summary>
+    /// <param name="ohne">Diese fehlten schon vorher und werden nicht nebenbei nachgetragen.</param>
+    /// <returns>Wie viele danach noch fehlen.</returns>
+    public async Task<int> HoleKurseAsync(IReadOnlyCollection<(string Symbol, DateOnly Tag)> ohne, CancellationToken abbruch)
+    {
+        var grundlage = quelle.Lade();
+        // Ein neuer Kurs darf kein festgeschriebenes Jahr verändern.
+        var gesperrt = grundlage.Buch.Abschluesse().Select(a => a.Jahr).DefaultIfEmpty(0).Max();
+        var fehlend = grundlage.FehlendeKurse.Except(ohne).Where(f => f.Tag.Year > gesperrt).ToList();
+        var kurse = new Dictionary<string, decimal?>();
+        try
+        {
+            foreach (var gruppe in fehlend.Chunk(8))
+                foreach (var (f, kurs) in await Task.WhenAll(gruppe.Select(async f => (f, await tageskurse.TageskursAsync(f.Symbol, f.Tag, abbruch)))))
+                    kurse[Grundlage.Kursschluessel(f.Symbol, f.Tag)] = kurs;
+        }
+        catch (Exception fehler) when (fehler is HttpRequestException || (fehler is OperationCanceledException && !abbruch.IsCancellationRequested))
+        {
+            // Ohne Verbindung bleiben sie offen; unter „Zu klären“ lassen sie sich später holen.
+        }
+        if (kurse.Count > 0)
+            ablage.MerkeKurse(kurse);
+        return fehlend.Count - kurse.Values.Count(k => k is not null);
+    }
+
+    private void Aendere(Func<Importbuch, Importbuch> aenderung)
+    {
+        if (Jahressperre.Beruehrt(quelle.Lade(), ablage.Probe(aenderung(ablage.Importbuch()))) is { } sperre)
+            throw new Importablehnung(sperre);
+        ablage.Aendere(aenderung);
+    }
+
+    private Importlauf Lauf(string id, string wallet, string herkunft, IReadOnlyList<Importdatei> dateien, IEnumerable<Fund> funde)
+    {
+        var liste = funde.ToList();
+        return new Importlauf(id, uhr.GetUtcNow(), wallet, herkunft, dateien,
+            liste.Where(f => f.Handel is not null).Select(f => f.Handel! with { Wallet = wallet }).ToList(),
+            liste.Where(f => f.Bewegung is not null).Select(f => f.Bewegung! with { Wallet = wallet }).ToList());
+    }
+
+    /// <summary>
+    /// Bringt eine Zeile in die Form dieses Wallets: Manche speichern ihre Zeiten seit jeher als Ortszeit.
+    /// Coins, die laut Entscheidung nur ein Fehltausch waren, bleiben draußen.
+    /// </summary>
+    private static Fund Passend(Fund fund, Entscheidungen e, string wallet)
+    {
+        if (e.Ortszeit.Contains(wallet))
+        {
+            var zeit = new DateTimeOffset(TimeZoneInfo.ConvertTime(fund.Zeit, Wien).DateTime, TimeSpan.Zero);
+            fund = fund with { Handel = fund.Handel is { } h ? h with { Zeit = zeit } : null, Bewegung = fund.Bewegung is { } b ? b with { Zeit = zeit } : null };
+        }
+        return fund.Ausgelassen is null && fund.Bewegung is { Einstufung: not null } z && e.Fehltausch.Values.Contains(z.Symbol)
+            ? fund with { Ausgelassen = $"{z.Symbol} zählt laut deiner Entscheidung nicht." }
+            : fund;
+    }
+
+    private static DateTimeOffset Weltzeit(DateTimeOffset zeit, Entscheidungen e, string wallet)
+        => e.Ortszeit.Contains(wallet) ? new DateTimeOffset(zeit.DateTime, Wien.GetUtcOffset(zeit.DateTime)).ToUniversalTime() : zeit;
+
+    /// <summary>
+    /// Samt der Gegenseite von Überweisungen, für die eine Person nur das andere Wallet genannt hat.
+    /// Wird dessen Liste später eingelesen, ist die Bewegung schon berücksichtigt.
+    /// </summary>
+    private static Daten ImWallet(Daten alle, Entscheidungen e, string wallet) => new(
+        alle.Handel.Where(h => h.Wallet == wallet).ToList(),
+        [
+            .. alle.Transaktionen.Where(t => t.Wallet == wallet),
+            .. alle.Transaktionen.Where(t => e.Gegenwallet.GetValueOrDefault(t.Id) == wallet)
+                .Select(t => t with { Wallet = wallet, Eingang = !t.Eingang, Menge = t.Netto, Gebuehr = 0m })
+        ]);
+
+    private static Daten Mit(Daten daten, IEnumerable<Fund> funde)
+    {
+        var liste = funde.ToList();
+        return new Daten([.. daten.Handel, .. liste.Where(f => f.Handel is not null).Select(f => f.Handel!)],
+            [.. daten.Transaktionen, .. liste.Where(f => f.Bewegung is not null).Select(f => f.Bewegung!)]);
+    }
+
+    private static List<Walletbestand> Wirkung(
+        Grundlage vorher, Grundlage nachher, string wallet, List<Vorschauzeile> zeilen, IReadOnlyDictionary<string, decimal>? kontostand)
+    {
+        Dictionary<string, decimal> Bestand(Grundlage g) => g.Ergebnis.Bestand.Where(p => p.Wallet == wallet).GroupBy(p => p.Symbol).ToDictionary(x => x.Key, x => x.Sum(p => p.Menge));
+        var (alt, neu) = (Bestand(vorher), Bestand(nachher));
+        var coins = zeilen.Where(z => z.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen)
+            .SelectMany(z => z.Fund.Handel is { } h ? new[] { h.VonSymbol, h.NachSymbol, h.FremdSymbol ?? "" } : [z.Fund.Bewegung!.Symbol]);
+        if (kontostand is not null)
+            coins = coins.Concat(kontostand.Keys).Concat(neu.Keys);
+        return coins.Distinct().Where(c => c != "" && !Buchungsart.IstGeld(c)).Order(StringComparer.Ordinal)
+            .Select(c => new Walletbestand(c, alt.GetValueOrDefault(c), neu.GetValueOrDefault(c), kontostand is null ? null : kontostand.GetValueOrDefault(c))).ToList();
+    }
+
+    private static IEnumerable<string> Hinweise(Grundlage grundlage, Daten alle, string wallet, IReadOnlyList<Gelesen> gelesen, List<Vorschauzeile> zeilen)
+    {
+        var e = grundlage.Entscheidungen;
+        var namen = new Walletnamen(e);
+        string Text(string w) => $"{namen.Name(w)} von {namen.Person(w)}";
+
+        foreach (var anbieter in gelesen.Select(g => g.Anbieter).OfType<string>().Distinct())
+            if (!namen.Name(wallet).Contains(anbieter, StringComparison.OrdinalIgnoreCase) && e.Wallets.Any(w => namen.Name(w.Name).Contains(anbieter, StringComparison.OrdinalIgnoreCase)))
+                yield return $"Diese Datei kommt von {anbieter}, gewählt ist aber {Text(wallet)}.";
+
+        // Kennt ein anderes Wallet mehr dieser Zeilen, wurde vermutlich das falsche gewählt.
+        var hier = zeilen.Count(z => z.Zustand == Zeilenzustand.Vorhanden);
+        var funde = zeilen.Where(z => z.Zustand != Zeilenzustand.Ausgelassen).Select(z => z.Fund).ToList();
+        foreach (var w in e.Wallets.Where(w => w.Name != wallet))
+            if (Abgleich.Vergleiche(funde, ImWallet(alle, e, w.Name)).Count(a => a.Zustand == Zeilenzustand.Vorhanden) is var anzahl && anzahl > hier)
+                yield return anzahl == 1 ? $"Eine dieser Zeilen gibt es schon bei {Text(w.Name)}." : $"{anzahl} dieser Zeilen gibt es schon bei {Text(w.Name)}.";
+    }
+
+    private static string Pruefsumme(byte[] inhalt) => Convert.ToHexString(SHA256.HashData(inhalt)).ToLowerInvariant();
+}

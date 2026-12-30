@@ -1,0 +1,169 @@
+import { useQuery } from '@tanstack/react-query'
+import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { herkunftBestandAbfrage, herkunftVorgangAbfrage } from '../api/abfragen.ts'
+import type { Behandlung, Ergebnisteil, Herkunft } from '../api/typen.ts'
+import { Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter, Zahl } from '../ui/Bausteine.tsx'
+import { datum, euro, menge } from '../ui/format.ts'
+import { artText } from '../vorgaenge/texte.ts'
+import { MengenText } from '../vorgaenge/VorgaengeSeite.tsx'
+import { Flussbild } from './Flussbild.tsx'
+import { Schritte } from './Schritte.tsx'
+
+const bestandRoute = getRouteApi('/herkunft')
+const vorgangRoute = getRouteApi('/vorgaenge/$id')
+
+/** Woher die Coins stammen, die heute in einem Wallet liegen. */
+export function BestandHerkunftSeite() {
+  const abfrage = useQuery(herkunftBestandAbfrage(bestandRoute.useSearch()))
+  if (abfrage.isPending) return <Laedt />
+  if (abfrage.isError) return <Fehler fehler={abfrage.error} />
+  const { symbol, menge: wieViel, platz, einstand, person } = abfrage.data
+  return (
+    <Aufbau
+      herkunft={abfrage.data} zurueck="Bestand"
+      knopf={platz ? <Link to="/planen" search={{ wallet: platz.wallet, symbol }} className={knopfAussehen()}>Verkauf planen</Link> : null}
+      titel={<span className="tabular-nums">{menge(wieViel)} {symbol}</span>}
+      unter={<>{person}: {platz?.walletname} {platz ? <TopfMarke topf={platz.topf} /> : null}</>}
+      zahlen={
+        <>
+          <Zahl titel="Wert heute" wert={platz?.wert == null ? 'kein Kurs' : euro(platz.wert)} />
+          <Zahl titel="Ursprünglich eingesetzt" wert={euro(einstand)} />
+          {platz?.topf === 'Altbestand' ? (
+            <Zahl titel="Steuer bei Verkauf" wert="keine" zusatz="Altbestand, gesperrt" />
+          ) : platz ? (
+            <>
+              <Zahl titel="Steuerliche Kosten" wert={platz.kosten === null ? 'offen' : euro(platz.kosten)} />
+              <Zahl titel="Steuer bei Verkauf" wert={platz.steuer === null ? 'offen' : euro(platz.steuer)} zusatz="27,5 % vom Gewinn" />
+            </>
+          ) : null}
+        </>
+      }
+    />
+  )
+}
+
+/** Ein Vorgang und der Weg genau der Coins, um die es dabei ging. */
+export function VorgangSeite() {
+  const { id } = vorgangRoute.useParams()
+  const abfrage = useQuery(herkunftVorgangAbfrage(id))
+  if (abfrage.isPending) return <Laedt />
+  if (abfrage.isError) return <Fehler fehler={abfrage.error} />
+  const { vorgang, einstand, teile } = abfrage.data
+  if (!vorgang) return null
+  const verkauft = vorgang.art === 'Verkauf' || vorgang.art === 'Zahlung'
+  return (
+    <Aufbau
+      herkunft={abfrage.data} zurueck="Vorgänge"
+      knopf={
+        vorgang.waehlbar ? (
+          <span className="grid justify-items-start gap-1 sm:justify-items-end">
+            <Link to="/vorgaenge/$id/zuordnen" params={{ id: vorgang.id }} className={knopfAussehen()}>Andere Coins wählen</Link>
+            <span className="text-sm text-ink-muted">{vorgang.festgelegt ? 'Von dir festgelegt' : 'Automatisch gewählt'}</span>
+          </span>
+        ) : null
+      }
+      titel={artText[vorgang.art]}
+      unter={
+        <>
+          <span className="tabular-nums">{datum(vorgang.tag)}</span>
+          <span className="inline-flex flex-wrap items-center gap-x-2 font-medium text-ink tabular-nums"><MengenText zeile={vorgang} /></span>
+          <span>
+            {vorgang.person}: {vorgang.walletname}
+            {vorgang.nachWalletname ? ` → ${vorgang.nachPerson === vorgang.person ? '' : `${vorgang.nachPerson}: `}${vorgang.nachWalletname}` : null}
+          </span>
+        </>
+      }
+      zahlen={
+        <>
+          {vorgang.wertEur !== null ? <Zahl titel={verkauft ? 'Erlös' : vorgang.art === 'Kauf' ? 'Bezahlt' : 'Marktwert'} wert={euro(vorgang.wertEur)} /> : null}
+          {vorgang.art !== 'Kauf' ? <Zahl titel="Ursprünglich eingesetzt" wert={euro(einstand)} /> : null}
+          {vorgang.gewinn !== null ? <Zahl titel={vorgang.gewinn < 0 ? 'Steuerlicher Verlust' : 'Steuerlicher Gewinn'} wert={euro(vorgang.gewinn)} /> : null}
+        </>
+      }
+      dazu={teile.length > 0 ? <Teile teile={teile} symbol={vorgang.vonSymbol ?? ''} /> : null}
+    />
+  )
+}
+
+function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, dazu }: { herkunft: Herkunft; zurueck: string; knopf: ReactNode; titel: ReactNode; unter: ReactNode; zahlen: ReactNode; dazu?: ReactNode }) {
+  const router = useRouter()
+  const kannZurueck = useCanGoBack()
+  // Am Handy ist die Liste leichter zu lesen als ein breites Bild.
+  const [ansicht, setAnsicht] = useState<'bild' | 'schritte'>(() => (window.matchMedia('(min-width: 48rem)').matches ? 'bild' : 'schritte'))
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <div>
+        <button
+          type="button" onClick={() => (kannZurueck ? router.history.back() : void router.navigate({ to: zurueck === 'Bestand' ? '/' : '/vorgaenge' }))}
+          className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:text-ink"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          {kannZurueck ? 'Zurück' : zurueck}
+        </button>
+        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1>{titel}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-muted">{unter}</div>
+          </div>
+          {knopf}
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap">{zahlen}</dl>
+      <p className="max-w-3xl text-lg">{herkunft.saetze.join(' ')}</p>
+      {herkunft.bild.faeden.length > 0 ? (
+        <section aria-label="Weg der Coins" className="grid grid-cols-1 gap-3">
+          <Umschalter titel="Darstellung" wert={ansicht} onWahl={setAnsicht} wahl={[{ wert: 'bild', text: 'Bild' }, { wert: 'schritte', text: 'Schritt für Schritt' }]} />
+          <Karte>{ansicht === 'bild' ? <Flussbild bild={herkunft.bild} /> : <Schritte bild={herkunft.bild} />}</Karte>
+        </section>
+      ) : null}
+      {dazu}
+      {herkunft.vorgang?.notiz ? <p className="text-sm break-words text-ink-muted">Text aus dem Import: {herkunft.vorgang.notiz}</p> : null}
+    </div>
+  )
+}
+
+const behandlungstext: Record<Behandlung, string> = {
+  Kryptoeinkunft: 'steuerpflichtig, 27,5 %',
+  Spekulation: 'Spekulation, innerhalb eines Jahres',
+  Steuerfrei: 'steuerfrei',
+}
+
+/** Welche Coins genommen wurden und was das steuerlich heißt. */
+function Teile({ teile, symbol }: { teile: Ergebnisteil[]; symbol: string }) {
+  const betrag = (wert: number | null) => (wert === null ? 'Kurs fehlt' : euro(wert))
+  return (
+    <section>
+      <h2 className="mb-2">Welche Coins genommen wurden</h2>
+      <Karte className="overflow-x-auto">
+        <table className="w-full min-w-[44rem] text-[0.9375rem]">
+          <thead className="text-left text-sm text-ink-muted">
+            <tr className="border-b border-line [&>th]:px-4 [&>th]:py-2.5 [&>th]:font-medium">
+              <th scope="col">Angeschafft</th>
+              <th scope="col">Topf</th>
+              <th scope="col" className="text-right">Menge {symbol}</th>
+              <th scope="col" className="text-right">Erlös</th>
+              <th scope="col" className="text-right">Kosten</th>
+              <th scope="col" className="text-right">Gewinn</th>
+              <th scope="col">Steuer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {teile.map((t, i) => (
+              <tr key={i} className="border-b border-line tabular-nums last:border-b-0 [&>td]:px-4 [&>td]:py-2.5">
+                <td>{datum(t.angeschafft)}</td>
+                <td><TopfMarke topf={t.topf} /></td>
+                <td className="text-right">{menge(t.menge)}</td>
+                <td className="text-right">{betrag(t.erloes)}</td>
+                <td className="text-right">{betrag(t.kosten)}</td>
+                <td className="text-right">{betrag(t.gewinn)}</td>
+                <td>{behandlungstext[t.behandlung]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Karte>
+    </section>
+  )
+}

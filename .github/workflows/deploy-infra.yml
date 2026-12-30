@@ -1,0 +1,61 @@
+name: Deploy infrastructure
+
+# Rolls out infra/main.bicep into the application's resource group.
+# Sign-in uses OIDC with the deployer managed identity; there are no stored credentials.
+# The logs of this public repository are readable by everyone: personal and account values are secrets, so GitHub masks them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      whatIfOnly:
+        description: Only show what would change, do not deploy
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Bicep
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      DEPLOYER_PRINCIPAL_ID: ${{ secrets.DEPLOYER_PRINCIPAL_ID }}
+      DEPLOYER_NAME: ${{ vars.DEPLOYER_NAME }}
+      INITIAL_ADMIN_EMAIL: ${{ secrets.INITIAL_ADMIN_EMAIL }}
+      # Set only after the domain is bound (docs/AUSROLLEN.md); empty means <name>.azurewebsites.net.
+      CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Show changes (what-if)
+        run: |
+          az deployment group what-if \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam
+
+      - name: Deploy
+        if: ${{ !inputs.whatIfOnly }}
+        run: |
+          az deployment group create \
+            --name main \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --query "properties.outputs.appUrl.value" \
+            --output tsv
