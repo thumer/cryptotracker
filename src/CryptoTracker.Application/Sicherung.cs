@@ -6,10 +6,8 @@ namespace CryptoTracker.Application;
 public sealed record Sicherungsschluessel(string Oeffentlich, string Kennung, DateTimeOffset Seit);
 
 /// <summary>Womit die NAS abholen darf.</summary>
-/// <param name="Adresse">Unter dieser Adresse erreicht die NAS diesen Rechner; das Zertifikat gilt nur dafür.</param>
 /// <param name="Pruefwert">SHA-256 des Zugangsschlüssels. Der Schlüssel selbst wird nicht aufbewahrt.</param>
-/// <param name="Zertifikat">Zertifikat samt Schlüssel (PKCS#12, Base64) für die Verbindung im Heimnetz.</param>
-public sealed record Sicherungszugang(string Adresse, string Pruefwert, string Zertifikat, DateTimeOffset Seit);
+public sealed record Sicherungszugang(string Pruefwert, DateTimeOffset Seit);
 
 /// <param name="Zeit">Wann die NAS gemeldet hat, dass alles da ist.</param>
 /// <param name="Stand">Von wann die Daten darin sind.</param>
@@ -31,7 +29,7 @@ public enum Sicherungslage { NichtEingerichtet, Wartet, Aktuell, Ueberfaellig }
 
 public static class Sicherungsregel
 {
-    /// <summary>Abgeholt wird täglich. Der Rechner darf dazwischen aus sein, solange sich nichts geändert hat.</summary>
+    /// <summary>Abgeholt wird täglich. Die NAS darf dazwischen aus sein, solange sich nichts geändert hat.</summary>
     public static readonly TimeSpan MitAenderung = TimeSpan.FromHours(36), OhneAenderung = TimeSpan.FromDays(7);
 
     public static Sicherungslage Lage(Sicherungseinstellung e, DateTimeOffset letzteAenderung, DateTimeOffset jetzt)
@@ -53,6 +51,12 @@ public sealed record Datenabzug(IReadOnlyList<Abzugsdatei> Dateien, Grundlage Gr
 
 public interface ISicherungsquelle
 {
+    /// <summary>Es gibt noch gar keine Daten.</summary>
+    bool Leer { get; }
+
+    /// <summary>Übernimmt die Dateien einer Sicherung, aber nur solange die Ablage leer ist.</summary>
+    void SpieleEin(IReadOnlyList<Abzugsdatei> dateien);
+
     Datenabzug Abzug();
     DateTimeOffset LetzteAenderung();
     Sicherungseinstellung Einstellung();

@@ -1,13 +1,15 @@
 using System.Globalization;
 using System.Text.Json;
 using CryptoTracker.Application;
+using CryptoTracker.Application.Import;
+using System.Net;
 
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>
 /// Öffentliche Kurse der Börse. Die aktuellen kommen immer für alle Coins auf einmal; welche davon im Bestand sind, bleibt hier.
 /// </summary>
-public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquelle
+public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquelle, ITageskurse
 {
     private const string Adresse = "https://data-api.binance.vision/api/v3/";
     private static readonly TimeSpan Gueltig = TimeSpan.FromMinutes(10);
@@ -68,20 +70,22 @@ public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquell
     }
 
     /// <summary>Schlusskurs eines Tages in Euro; <c>null</c>, wenn die Börse den Coin an diesem Tag nicht gehandelt hat.</summary>
-    public async Task<decimal?> TageskursAsync(string symbol, DateOnly tag)
+    public async Task<decimal?> TageskursAsync(string symbol, DateOnly tag, CancellationToken abbruch = default)
     {
         var dollar = symbol is "USDT" or "USDC" or "BUSD" or "FDUSD";
-        var kurs = dollar ? null : await Schluss(symbol + "EUR", tag);
-        return kurs ?? (dollar ? 1m : await Schluss(symbol + "USDT", tag)) / await Schluss("EURUSDT", tag);
+        var kurs = dollar ? null : await Schluss(symbol + "EUR", tag, abbruch);
+        return kurs ?? (dollar ? 1m : await Schluss(symbol + "USDT", tag, abbruch)) / await Schluss("EURUSDT", tag, abbruch);
     }
 
-    private async Task<decimal?> Schluss(string paar, DateOnly tag)
+    private async Task<decimal?> Schluss(string paar, DateOnly tag, CancellationToken abbruch)
     {
         var start = new DateTimeOffset(tag.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero).ToUnixTimeMilliseconds();
-        using var antwort = await http.GetAsync($"{Adresse}klines?symbol={paar}&interval=1d&startTime={start}&limit=1");
-        if (!antwort.IsSuccessStatusCode)
+        using var antwort = await http.GetAsync($"{Adresse}klines?symbol={Uri.EscapeDataString(paar)}&interval=1d&startTime={start}&limit=1", abbruch);
+        // So antwortet die Börse auf ein Paar, das es nicht gibt. Alles andere ist eine Störung und kein fehlender Kurs.
+        if (antwort.StatusCode == HttpStatusCode.BadRequest)
             return null;
-        using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync());
+        antwort.EnsureSuccessStatusCode();
+        using var dokument = JsonDocument.Parse(await antwort.Content.ReadAsStringAsync(abbruch));
         // Gibt es den Tag nicht, liefert die Börse den nächsten; der zählt nicht.
         return dokument.RootElement.GetArrayLength() == 0 || dokument.RootElement[0][0].GetInt64() != start
             ? null

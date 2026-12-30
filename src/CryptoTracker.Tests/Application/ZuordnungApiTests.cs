@@ -6,7 +6,6 @@ using CryptoTracker.Application;
 using CryptoTracker.Domain;
 using CryptoTracker.Infrastructure;
 using FluentAssertions;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace CryptoTracker.Tests.Application;
 
@@ -17,7 +16,7 @@ public class ZuordnungApiTests
 
     private static HttpClient Client(bool mitKopf = true)
     {
-        var client = new WebApplicationFactory<ZuordnungController>().CreateClient();
+        var client = new Beispielanwendung().CreateClient();
         if (mitKopf)
             client.DefaultRequestHeaders.Add(Kopf, "1");
         return client;

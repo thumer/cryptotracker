@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChevronRight, Download } from 'lucide-react'
 import { useMemo } from 'react'
 import { vorgaengeAbfrage } from '../api/abfragen.ts'
 import type { Vorgangszeile } from '../api/typen.ts'
-import { Auswahl, CoinName, Fehler, Karte, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
+import { Auswahl, CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
 import { filterarten, filtertext, passt } from './filter.ts'
 import { artText } from './texte.ts'
@@ -30,7 +30,7 @@ export function VorgaengeSeite() {
 
   return (
     <div className="grid gap-6">
-      <h1>Vorgänge</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4"><h1>Vorgänge</h1><Link to="/importieren" className={`${knopfAussehen('neben', 'klein')} sm:hidden`}><Download aria-hidden="true" className="size-4" />Einlesen</Link></div>
       <div className="grid gap-4">
         <Umschalter titel="Art" wert={art} wahl={filterarten.map((a) => ({ wert: a, text: filtertext[a] }))} onWahl={(wert) => setze({ art: wert })} />
         <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-3">

@@ -1,0 +1,154 @@
+using CryptoTracker.Api.Import;
+using CryptoTracker.Application;
+using CryptoTracker.Application.Import;
+using CryptoTracker.Domain;
+using CryptoTracker.Domain.Uebernahme;
+using CryptoTracker.Infrastructure.Import;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CryptoTracker.Api.Controllers;
+
+/// <param name="Bis">Tag der letzten Zeile; <c>null</c>, wenn es noch keine gibt.</param>
+/// <param name="Binance">Hier lässt sich ein Binance-Konto direkt abrufen.</param>
+public sealed record Importwallet(string Name, string Anzeige, string Person, DateOnly? Bis, bool Binance);
+public sealed record Importeintrag(string Id, DateTimeOffset Zeit, string Walletname, string Person, string Quelle, IReadOnlyList<string> Dateien, int Zeilen, DateOnly Von, DateOnly Bis);
+/// <param name="Importe">Der neueste zuerst.</param>
+public sealed record Importuebersicht(IReadOnlyList<Importwallet> Wallets, IReadOnlyList<string> Personen, IReadOnlyList<Importeintrag> Importe);
+
+/// <param name="Ab">Vorschlag, ab wann geholt werden soll.</param>
+public sealed record Binancelage(DateTimeOffset? SchluesselSeit, DateOnly Ab, Abruflauf? Lauf);
+
+public sealed record Walleteingabe(string? Name, string? Person);
+public sealed record Speichereingabe(IReadOnlyList<int>? Zeilen);
+public sealed record Schluesselpaareingabe(string? Schluessel, string? Geheimnis);
+public sealed record Abrufeingabe(DateOnly Ab);
+public sealed record Einordnungseingabe(Einstufung? Einstufung, string? Gegenwallet);
+
+/// <summary>Neue Bewegungen aus Dateien oder direkt von Binance. Gespeichert wird nur, was in der Vorschau bestätigt wurde.</summary>
+[ApiController]
+[Route("api/import")]
+[Importfehler]
+public sealed class ImportController(IGrundlagenquelle quelle, IImportablage ablage, IDateileser leser, Importdienst import, Binanceabruf abruf) : ControllerBase
+{
+    private const int HoechstensDateien = 30;
+    private const long HoechstensBytes = 40_000_000;
+
+    [HttpGet(Name = "GetImport")]
+    public Importuebersicht Get()
+    {
+        var e = quelle.Lade().Entscheidungen;
+        var namen = new Walletnamen(e);
+        var bis = ablage.Zeilen() is var z ? z.Handel.Select(h => (h.Wallet, h.Zeit)).Concat(z.Transaktionen.Select(t => (t.Wallet, t.Zeit)))
+            .GroupBy(x => x.Wallet).ToDictionary(g => g.Key, g => Steuerregeln.Tag(g.Max(x => x.Zeit))) : [];
+        return new Importuebersicht(
+            e.Wallets.Select(w => new Importwallet(w.Name, namen.Name(w.Name), w.Person, bis.TryGetValue(w.Name, out var tag) ? tag : null, IstBinance(namen, w.Name))).ToList(),
+            e.Wallets.Select(w => w.Person).Distinct().ToList(),
+            ablage.Importbuch().Importe.Reverse().Select(i =>
+            {
+                var tage = i.Handel.Select(h => h.Zeit).Concat(i.Transaktionen.Select(t => t.Zeit)).Select(Steuerregeln.Tag).ToList();
+                return new Importeintrag(i.Id, i.Zeit, namen.Name(i.Wallet), namen.Person(i.Wallet), i.Quelle, i.Dateien.Select(d => d.Name).ToList(), tage.Count, tage.Min(), tage.Max());
+            }).ToList());
+    }
+
+    [HttpPost("wallets", Name = "CreateWallet")]
+    public string LegeWalletAn(Walleteingabe eingabe) => import.LegeWalletAn(eingabe.Name, eingabe.Person);
+
+    /// <summary>Liest die Dateien und vergleicht sie mit dem Bestand; gespeichert wird noch nichts.</summary>
+    [HttpPost("vorschau", Name = "CreateImportvorschau")]
+    [RequestSizeLimit(HoechstensBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = HoechstensBytes)]
+    public async Task<Importvorschau> Pruefe([FromForm] string wallet, [FromForm] IFormFileCollection dateien, CancellationToken abbruch)
+    {
+        if (dateien.Count is 0 or > HoechstensDateien)
+            throw new Importablehnung($"Bitte zwischen einer und {HoechstensDateien} Dateien auswählen.");
+        var originale = new List<Abzugsdatei>();
+        foreach (var datei in dateien)
+        {
+            using var speicher = new MemoryStream();
+            await datei.CopyToAsync(speicher, abbruch);
+            originale.Add(new Abzugsdatei(Path.GetFileName(datei.FileName), speicher.ToArray()));
+        }
+        return import.Pruefe(wallet, originale.Select(o => leser.Lies(o.Name, o.Inhalt)).ToList(), originale);
+    }
+
+    [HttpPost("vorschau/{id}", Name = "SaveImport")]
+    public Task<Importergebnis> Speichere(string id, Speichereingabe eingabe, CancellationToken abbruch)
+        => import.SpeichereAsync(id, (eingabe.Zeilen ?? []).ToHashSet(), abbruch);
+
+    [HttpDelete("{id}", Name = "DeleteImport")]
+    public IActionResult Verwirf(string id)
+    {
+        import.Verwirf(id);
+        return NoContent();
+    }
+
+    /// <summary>Holt Tageskurse nach, die beim Speichern nicht zu bekommen waren.</summary>
+    [HttpPost("kurse", Name = "LoadTageskurse")]
+    public Task<int> HoleKurse(CancellationToken abbruch) => import.HoleKurseAsync([], abbruch);
+
+    [HttpPut("einordnung/{vorgangId}", Name = "SetEinordnung")]
+    public async Task<IActionResult> OrdneEin(string vorgangId, Einordnungseingabe eingabe, CancellationToken abbruch)
+    {
+        await import.OrdneEinAsync(vorgangId, eingabe.Einstufung, eingabe.Gegenwallet, abbruch);
+        return NoContent();
+    }
+
+    [HttpGet("binance/{wallet}", Name = "GetBinance")]
+    public Binancelage GetBinance(string wallet)
+    {
+        PruefeWallet(wallet);
+        return new Binancelage(abruf.Zugang(wallet)?.Seit, abruf.AbTag(wallet), abruf.Lauf is { } l && l.Wallet == wallet ? l : null);
+    }
+
+    [HttpPut("binance/{wallet}/schluessel", Name = "SetBinanceschluessel")]
+    public async Task<IActionResult> Merke(string wallet, Schluesselpaareingabe eingabe, CancellationToken abbruch)
+    {
+        PruefeWallet(wallet);
+        await abruf.MerkeAsync(wallet, eingabe.Schluessel, eingabe.Geheimnis, abbruch);
+        return NoContent();
+    }
+
+    [HttpDelete("binance/{wallet}/schluessel", Name = "DeleteBinanceschluessel")]
+    public IActionResult Entferne(string wallet)
+    {
+        PruefeWallet(wallet);
+        abruf.Entferne(wallet);
+        return NoContent();
+    }
+
+    [HttpPost("binance/{wallet}/abruf", Name = "StartBinanceabruf")]
+    public IActionResult Starte(string wallet, Abrufeingabe eingabe)
+    {
+        PruefeWallet(wallet);
+        abruf.Starte(wallet, eingabe.Ab);
+        return NoContent();
+    }
+
+    [HttpDelete("binance/{wallet}/abruf", Name = "StopBinanceabruf")]
+    public IActionResult BrichAb(string wallet)
+    {
+        PruefeWallet(wallet);
+        abruf.BrichAb();
+        return NoContent();
+    }
+
+    private void PruefeWallet(string wallet)
+    {
+        var e = quelle.Lade().Entscheidungen;
+        if (e.Wallets.All(w => w.Name != wallet) || !IstBinance(new Walletnamen(e), wallet))
+            throw new Importablehnung("Dieses Wallet ist kein Binance-Konto.");
+    }
+
+    private static bool IstBinance(Walletnamen namen, string wallet) => namen.Name(wallet).Contains("Binance", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Was die Person beheben kann, kommt als Satz zurück und nicht als Fehler der Anwendung.</summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class ImportfehlerAttribute : Microsoft.AspNetCore.Mvc.Filters.ExceptionFilterAttribute
+{
+    public override void OnException(Microsoft.AspNetCore.Mvc.Filters.ExceptionContext context)
+    {
+        if (context.Exception is Importablehnung or NichtLesbar or Binancefehler)
+            context.Result = new ObjectResult(new ProblemDetails { Title = context.Exception.Message, Status = 400 }) { StatusCode = 400 };
+    }
+}

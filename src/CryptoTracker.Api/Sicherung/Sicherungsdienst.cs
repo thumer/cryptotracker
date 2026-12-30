@@ -1,26 +1,17 @@
 using System.IO.Compression;
-using System.Net;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
-using System.Reflection;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using System.Text.RegularExpressions;
+using CryptoTracker.Api.Operations;
 using CryptoTracker.Application;
 using CryptoTracker.Infrastructure;
 
 namespace CryptoTracker.Api.Sicherung;
 
 /// <summary>Einrichten der Sicherung und alles, was die NAS bekommt. Heraus geht nur Verschlüsseltes.</summary>
-public sealed partial class Sicherungsdienst(ISicherungsquelle quelle, TimeProvider uhr)
+public sealed class Sicherungsdienst(ISicherungsquelle quelle, TimeProvider uhr)
 {
-    public const int Standardport = 5395;
-
     /// <summary>Daran erkennt das Einrichtungsskript der NAS einen Zugangsschlüssel.</summary>
     private const string Vorsilbe = "hbk_";
-
-    public static readonly string Version = typeof(Sicherungsdienst).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unbekannt";
 
     private DateTimeOffset? _letzterAbzug;
 
@@ -28,7 +19,9 @@ public sealed partial class Sicherungsdienst(ISicherungsquelle quelle, TimeProvi
 
     public DateTimeOffset LetzteAenderung => quelle.LetzteAenderung();
 
-    public Sicherungslage Lage => Sicherungsregel.Lage(Einstellung, LetzteAenderung, uhr.GetUtcNow());
+    public bool Leer => quelle.Leer;
+
+    public Sicherungslage Lage => Leer ? Sicherungslage.NichtEingerichtet : Sicherungsregel.Lage(Einstellung, LetzteAenderung, uhr.GetUtcNow());
 
     /// <returns>Warum es nicht geht; sonst <c>null</c>.</returns>
     public string? NimmSchluessel(string? pem)
@@ -47,22 +40,16 @@ public sealed partial class Sicherungsdienst(ISicherungsquelle quelle, TimeProvi
     }
 
     /// <summary>Legt den Zugang für die NAS neu an; ein früherer gilt damit nicht mehr.</summary>
+    /// <param name="adresse">Unter dieser Adresse erreicht die NAS die Anwendung.</param>
     /// <returns>Die fertigen Dateien für die NAS als ZIP. Nur darin steht der Zugangsschlüssel.</returns>
-    public (byte[]? Dateien, string? Fehler) LegeZugangAn(string? adresse, int port)
+    public (byte[]? Dateien, string? Fehler) LegeZugangAn(Uri adresse)
     {
-        adresse = adresse?.Trim() ?? "";
-        // Die Adresse steht danach in einer Datei für die NAS; etwas anderes als ein Name oder eine IPv4-Adresse darf nicht hinein.
-        if (!Rechnername().IsMatch(adresse))
-            return (null, "Bitte die Adresse dieses Rechners im Heimnetz eingeben, zum Beispiel 192.168.0.10.");
         if (Einstellung.Schluessel is null)
             return (null, "Zuerst braucht es den Schlüssel, für den verschlüsselt wird.");
 
-        var jetzt = uhr.GetUtcNow();
         var schluessel = Vorsilbe + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-        using var zertifikat = Zertifikat(adresse, jetzt);
-        var zugang = new Sicherungszugang(adresse, Pruefwert(schluessel), Convert.ToBase64String(zertifikat.Export(X509ContentType.Pkcs12)), jetzt);
-        quelle.Aendere(e => e with { Zugang = zugang });
-        return (NasDateien.Packe(adresse, port, schluessel, zertifikat.ExportCertificatePem()), null);
+        quelle.Aendere(e => e with { Zugang = new Sicherungszugang(Pruefwert(schluessel), uhr.GetUtcNow()) });
+        return (NasDateien.Packe(adresse, schluessel), null);
     }
 
     public void SperreZugang() => quelle.Aendere(e => e with { Zugang = null });
@@ -77,7 +64,7 @@ public sealed partial class Sicherungsdienst(ISicherungsquelle quelle, TimeProvi
             return null;
         var zeit = uhr.GetUtcNow();
         using var rsa = Verschluesselung.LiesOeffentlich(schluessel.Oeffentlich);
-        var datei = Verschluesselung.Verschluessle(Sicherungspaket.Packe(quelle.Abzug(), zeit, Version), rsa);
+        var datei = Verschluesselung.Verschluessle(Sicherungspaket.Packe(quelle.Abzug(), zeit, AppVersion.Current), rsa);
         _letzterAbzug = zeit;
         return datei;
     }
@@ -94,34 +81,23 @@ public sealed partial class Sicherungsdienst(ISicherungsquelle quelle, TimeProvi
         return true;
     }
 
-    /// <summary>Unter welchen Adressen dieser Rechner im Heimnetz wohl erreichbar ist.</summary>
-    public static IReadOnlyList<string> Adressen() => NetworkInterface.GetAllNetworkInterfaces()
-        .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-        .Select(n => n.GetIPProperties()).Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)))
-        .SelectMany(p => p.UnicastAddresses).Select(a => a.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork)
-        .Select(a => a.ToString()).Distinct().ToList();
-
-    private static string Pruefwert(string schluessel) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(schluessel)));
-
-    /// <summary>Eigenes Zertifikat: Die NAS bekommt es mit und vertraut nur ihm. Sonst sähe im Heimnetz jeder den Zugangsschlüssel.</summary>
-    private static X509Certificate2 Zertifikat(string adresse, DateTimeOffset jetzt)
+    /// <summary>Übernimmt ein entschlüsseltes Paket, solange es hier noch keine Daten gibt.</summary>
+    /// <returns>Warum es nicht geht; sonst <c>null</c>.</returns>
+    public string? SpieleEin(byte[] paket)
     {
-        using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var anfrage = new CertificateRequest("CN=Cryptotracker Sicherung", ec, HashAlgorithmName.SHA256);
-        var namen = new SubjectAlternativeNameBuilder();
-        if (IPAddress.TryParse(adresse, out var ip))
-            namen.AddIpAddress(ip);
-        else
-            namen.AddDnsName(adresse);
-        anfrage.CertificateExtensions.Add(namen.Build());
-        anfrage.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        anfrage.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        anfrage.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid("1.3.6.1.5.5.7.3.1")], false));
-        return anfrage.CreateSelfSigned(jetzt.AddDays(-1), jetzt.AddYears(10));
+        try
+        {
+            var dateien = Wiederherstellung.Pruefe(paket);
+            quelle.SpieleEin(dateien);
+            return null;
+        }
+        catch (Sicherungsfehler e)
+        {
+            return e.Message;
+        }
     }
 
-    [GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\z")]
-    private static partial Regex Rechnername();
+    private static string Pruefwert(string schluessel) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(schluessel)));
 }
 
 /// <summary>Was auf die NAS gehört, fertig ausgefüllt.</summary>
@@ -130,7 +106,7 @@ internal static class NasDateien
     /// <summary>Das Abholprogramm ist dasselbe wie für die Buchhaltung, in einem eigenen Container mit eigenem Ordner.</summary>
     private const string Compose =
         """
-        # Cryptotracker: holt jeden Tag die verschlüsselte Sicherung vom PC.
+        # Cryptotracker: holt jeden Tag die verschlüsselte Sicherung.
         # Anleitung: docs/SICHERUNG.md im Repository cryptotracker.
         services:
           ct-backup:
@@ -139,18 +115,14 @@ internal static class NasDateien
             restart: unless-stopped
             user: "1024:100"
             environment:
-              HB_URL: https://{ADRESSE}:{PORT}
+              HB_URL: {ADRESSE}
               HB_TOKEN_FILE: /run/ct/token
-              # Vertraut wird nur dem Zertifikat dieses einen PCs; den zweiten Ordner gibt es absichtlich nicht.
-              SSL_CERT_FILE: /run/ct/zertifikat.pem
-              SSL_CERT_DIR: /run/ct/keine
               HB_TIME: "20:00"
               TZ: Europe/Vienna
               HOME: /tmp
             volumes:
               - /volume2/Storage/Sicherungen/Cryptotracker:/backup
               - ./token:/run/ct/token:ro
-              - ./zertifikat.pem:/run/ct/zertifikat.pem:ro
             logging:
               driver: json-file
               options:
@@ -159,15 +131,11 @@ internal static class NasDateien
 
         """;
 
-    internal static byte[] Packe(string adresse, int port, string schluessel, string zertifikat)
+    internal static byte[] Packe(Uri adresse, string schluessel)
     {
         var strom = new MemoryStream();
         using (var zip = new ZipArchive(strom, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var (name, inhalt) in new[]
-                     {
-                         ("docker-compose.yml", Compose.Replace("{ADRESSE}", adresse).Replace("{PORT}", port.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                         ("token", schluessel), ("zertifikat.pem", zertifikat + "\n")
-                     })
+            foreach (var (name, inhalt) in new[] { ("docker-compose.yml", Compose.Replace("{ADRESSE}", adresse.GetLeftPart(UriPartial.Authority))), ("token", schluessel) })
             {
                 using var ziel = zip.CreateEntry(name).Open();
                 // Auf der NAS läuft Linux: Zeilenenden ohne \r.

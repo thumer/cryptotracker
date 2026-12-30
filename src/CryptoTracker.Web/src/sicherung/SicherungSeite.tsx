@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Clock, Download, HardDrive, KeyRound, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { legeZugangAn, nimmSchluessel, sicherungAbfrage, sperreZugang } from '../api/abfragen.ts'
+import { legeZugangAn, nimmSchluessel, sicherungAbfrage, sperreZugang, spieleEin } from '../api/abfragen.ts'
 import type { Sicherung, Sicherungslage } from '../api/typen.ts'
 import { eingabefeld, Fehler, Hinweis, Karte, Knopf, Laedt } from '../ui/Bausteine.tsx'
 import { cx } from '../ui/cx.ts'
@@ -16,7 +16,7 @@ export function SicherungSeite() {
     <div className="grid max-w-3xl grid-cols-1 gap-6">
       <div>
         <h1>Sicherung</h1>
-        <p className="mt-1.5 text-ink-muted">Die NAS holt jeden Tag alle Daten von diesem Rechner, auch die festgeschriebenen Nachweise. Was dort liegt, ist verschlüsselt; lesen kann es nur, wer deine Schlüsseldatei hat.</p>
+        <p className="mt-1.5 text-ink-muted">Die NAS holt jeden Tag alle Daten ab, auch die festgeschriebenen Nachweise. Was dort liegt, ist verschlüsselt; lesen kann es nur, wer deine Schlüsseldatei hat.</p>
       </div>
       {abfrage.isPending ? <Laedt /> : abfrage.isError ? <Fehler fehler={abfrage.error} /> : <Ansicht s={abfrage.data} />}
     </div>
@@ -33,10 +33,11 @@ const lagen: Record<Sicherungslage, { titel: string; zeichen: LucideIcon; farbe:
 function Ansicht({ s }: { s: Sicherung }) {
   return (
     <>
+      {s.leer ? <Einspielen /> : null}
       <Zustand s={s} />
       <Schluessel key={s.schluessel?.kennung} s={s} />
       {s.schluessel ? <Zugang key={s.zugang?.seit} s={s} /> : null}
-      {s.zugang ? <AufDerNas port={s.zugang.port} /> : null}
+      {s.zugang ? <AufDerNas /> : null}
       <Zurueckspielen />
     </>
   )
@@ -51,9 +52,8 @@ function Zustand({ s }: { s: Sicherung }) {
       <p>
         {letzter ? `Zuletzt abgeholt am ${datumUhrzeit(letzter.zeit)}, ${groesse(letzter.bytes)}. `
           : s.lage === 'NichtEingerichtet' ? 'Eingerichtet wird einmal, danach geht es von selbst. ' : 'Es ist noch keine Sicherung angekommen. '}
-        {s.lage === 'Ueberfaellig' ? 'Läuft der Container auf der NAS, und war dieser Rechner am Abend an?' : s.lage === 'Wartet' ? 'Nach dem Start holt die NAS die erste sofort.' : null}
+        {s.lage === 'Ueberfaellig' ? 'Läuft der Container ct-backup auf der NAS?' : s.lage === 'Wartet' ? 'Nach dem Start holt die NAS die erste sofort.' : null}
       </p>
-      {s.zugang?.fehler ? <Hinweis art="warnung">{s.zugang.fehler}</Hinweis> : null}
       {s.laeufe.length > 1 ? (
         <details>
           <summary className="flex min-h-11 w-fit items-center font-medium text-ink-muted hover:text-ink">Frühere Sicherungen</summary>
@@ -126,35 +126,29 @@ function Schluessel({ s }: { s: Sicherung }) {
 }
 
 function Zugang({ s }: { s: Sicherung }) {
-  const [adresse, setAdresse] = useState(s.zugang?.adresse ?? s.adressen[0] ?? '')
   const [neu, setNeu] = useState(false)
-  const anlegen = useMutation({ mutationFn: () => legeZugangAn(adresse), onSuccess: (zip) => speichereDatei('cryptotracker-nas.zip', zip) })
+  const anlegen = useMutation({ mutationFn: () => legeZugangAn(), onSuccess: (zip) => speichereDatei('cryptotracker-nas.zip', zip) })
   const sperren = useMutation({ mutationFn: sperreZugang })
   const fehler = anlegen.error ?? sperren.error
 
   return (
     <Schritt nr={2} titel="Zugang für die NAS" fertig={s.zugang !== null}>
-      {s.zugang ? <p>Die NAS erreicht diesen Rechner unter <span className="font-medium wrap-anywhere">{s.zugang.adresse}</span>, Anschluss {s.zugang.port}. Angelegt am {datumUhrzeit(s.zugang.seit)}.</p> : null}
+      {s.zugang ? <p>Die NAS hat einen Zugang, angelegt am {datumUhrzeit(s.zugang.seit)}. Damit kann sie nur die verschlüsselte Sicherung abholen.</p> : null}
       {s.zugang && !neu ? (
         <div className="flex flex-wrap gap-2">
           <Knopf onClick={() => setNeu(true)}>Neu anlegen …</Knopf>
           <Knopf art="leise" disabled={sperren.isPending} onClick={() => sperren.mutate()}>Zugang sperren</Knopf>
         </div>
       ) : (
-        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); anlegen.mutate() }}>
+        <>
           <p className="text-ink-muted">{neu
             ? 'Der bisherige Zugang gilt danach nicht mehr. Die neuen Dateien müssen auf die NAS.'
-            : 'Du bekommst drei fertig ausgefüllte Dateien für die NAS. Ab dann ist im Heimnetz genau eines erreichbar: das Abholen der verschlüsselten Sicherung.'}</p>
-          <label className="grid max-w-sm gap-1.5 font-medium">
-            Adresse dieses Rechners im Heimnetz
-            <input value={adresse} onChange={(e) => setAdresse(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="adresse-hilfe" className={cx(eingabefeld, 'font-normal')} />
-            <span id="adresse-hilfe" className="text-sm font-normal text-ink-muted">Sie sollte gleich bleiben. Das stellst du im Router ein.</span>
-          </label>
+            : 'Du bekommst zwei fertig ausgefüllte Dateien für die NAS. Mit dem Zugang darin lässt sich nur die verschlüsselte Sicherung abholen, sonst nichts.'}</p>
           <div className="flex flex-wrap gap-2">
-            <Knopf type="submit" art="haupt" disabled={adresse.trim() === '' || anlegen.isPending}><Download aria-hidden="true" className="size-4" />Dateien für die NAS erzeugen</Knopf>
+            <Knopf art="haupt" disabled={anlegen.isPending} onClick={() => anlegen.mutate()}><Download aria-hidden="true" className="size-4" />Dateien für die NAS erzeugen</Knopf>
             {neu ? <Knopf onClick={() => setNeu(false)}>Abbrechen</Knopf> : null}
           </div>
-        </form>
+        </>
       )}
       {fehler ? <Fehler fehler={fehler} /> : null}
     </Schritt>
@@ -163,15 +157,11 @@ function Zugang({ s }: { s: Sicherung }) {
 
 const Befehl = ({ children }: { children: string }) => <code className="mt-1.5 block rounded-control bg-sunken px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap">{children}</code>
 
-const AufDerNas = ({ port }: { port: number }) => (
+const AufDerNas = () => (
   <Schritt nr={3} titel="Auf der NAS starten">
     <ol className="grid list-decimal gap-3 pl-5 [&>li]:min-w-0">
-      <li>
-        Diesen Rechner im Heimnetz erreichbar machen, einmal in einer PowerShell als Administrator:
-        <Befehl>{`New-NetFirewallRule -DisplayName "Cryptotracker Sicherung" -Direction Inbound -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet -Profile Private -Action Allow`}</Befehl>
-      </li>
       <li>Auf der NAS die Ordner <span className="font-medium wrap-anywhere">/volume1/docker/ct-backup</span> und <span className="font-medium wrap-anywhere">/volume2/Storage/Sicherungen/Cryptotracker</span> anlegen.</li>
-      <li>Die drei Dateien aus <span className="font-medium">cryptotracker-nas.zip</span> in den ersten Ordner legen und die ZIP-Datei löschen. Sie enthält den Zugang.</li>
+      <li>Die zwei Dateien aus <span className="font-medium">cryptotracker-nas.zip</span> in den ersten Ordner legen und die ZIP-Datei löschen. Sie enthält den Zugang.</li>
       <li>
         Den Container starten:
         <Befehl>cd /volume1/docker/ct-backup && docker-compose up -d</Befehl>
@@ -180,6 +170,24 @@ const AufDerNas = ({ port }: { port: number }) => (
     <p className="text-ink-muted">Danach steht oben nach wenigen Sekunden „Alles gesichert“. Die ausführliche Anleitung ist docs/SICHERUNG.md.</p>
   </Schritt>
 )
+
+/** Nur in einer leeren Anwendung: beim Umzug oder nach einem Neuaufbau. */
+function Einspielen() {
+  const [paket, setPaket] = useState<File | null>(null)
+  const einspielen = useMutation({ mutationFn: spieleEin })
+  return (
+    <Karte className="grid gap-3 p-4 sm:p-5">
+      <h2 className="text-lg">Daten einspielen</h2>
+      <p className="text-ink-muted">Hier sind noch keine Daten. Ein Paket, das mit dem Werkzeug „packen“ entstanden ist, lässt sich einmal übernehmen. Vorher wird jedes Jahr nachgerechnet.</p>
+      <label className="grid max-w-md gap-1.5 font-medium">
+        Paket (ZIP-Datei)
+        <input type="file" accept=".zip" onChange={(e) => setPaket(e.target.files?.[0] ?? null)} className={cx(eingabefeld, 'py-2 font-normal')} />
+      </label>
+      <Knopf art="haupt" className="w-fit" disabled={paket === null || einspielen.isPending} onClick={() => { if (paket) einspielen.mutate(paket) }}>{einspielen.isPending ? 'Wird geprüft und übernommen …' : 'Einspielen'}</Knopf>
+      {einspielen.error ? <Fehler fehler={einspielen.error} /> : null}
+    </Karte>
+  )
+}
 
 const Zurueckspielen = () => (
   <Hinweis>

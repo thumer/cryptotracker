@@ -1,15 +1,13 @@
 # Sicherung auf die NAS
 
-Alle Daten der neuen Anwendung liegen in einem Ordner auf dem eigenen Rechner (`.lokal`). Die NAS holt davon jeden Tag eine verschlüsselte Sicherung.
+Die Daten liegen in der Datenbank in Azure. Die NAS holt davon jeden Tag eine verschlüsselte Sicherung, genau wie bei der Buchhaltung.
 
 ## So funktioniert es
 
-- **Verschlüsselt wird am Rechner**, bevor etwas hinausgeht. Die Anwendung kennt nur den öffentlichen Schlüssel. Lesen kann eine Sicherung nur, wer die Datei mit dem privaten Schlüssel hat; weder die Anwendung noch die NAS hat sie.
-- **Die NAS holt ab**, die Anwendung schickt nichts. Sie meldet sich mit einem Zugangsschlüssel an, von dem die Anwendung nur den Hash behält.
-- **Eine Sicherung ist ein einziges Paket** mit allen Dateien aus `.lokal`: Rohdaten, Entscheidungen, Kurse, Zuordnungen, festgeschriebene Jahre und ihre Nachweise. Auf der NAS sind auch keine Dateinamen lesbar, in denen Personen vorkommen.
-- **Nicht dabei** ist nur `sicherung.json`, der Zugang der NAS zu diesem Rechner. Auf einem neuen Rechner legt man ihn neu an.
-
-Im Heimnetz ist dafür ein eigener Anschluss offen (5395, verschlüsselt mit eigenem Zertifikat). Er beantwortet nur `/api/backup/plan`, `/database` und `/completed`, und auch das nur mit Zugangsschlüssel. Die übrige Anwendung hat noch keine Anmeldung und bleibt auf `localhost`. Ohne eingerichteten Zugang ist der Anschluss zu.
+- **Verschlüsselt wird in der Anwendung**, bevor etwas hinausgeht. Sie kennt nur den öffentlichen Schlüssel. Lesen kann eine Sicherung nur, wer die Datei mit dem privaten Schlüssel hat; weder die Anwendung noch die NAS hat sie.
+- **Die NAS holt ab** über `https`, die Anwendung schickt nichts. Sie meldet sich mit einem Zugangsschlüssel an, von dem die Anwendung nur den Hash behält. Er öffnet nur `/api/backup/plan`, `/database` und `/completed`. Am Router muss nichts geöffnet werden.
+- **Eine Sicherung ist ein einziges Paket** mit allen Dateien in ihrer gültigen Fassung: Rohdaten, Entscheidungen, Kurse, Zuordnungen, eingelesene Originale, festgeschriebene Jahre und ihre Nachweise. Auf der NAS sind auch keine Dateinamen lesbar, in denen Personen vorkommen.
+- **Nicht dabei** ist, was man neu anlegt: Zugänge und Passwörter, der Zugang der NAS und die Leseschlüssel für Binance. Auch ältere Fassungen derselben Datei bleiben nur in der Datenbank.
 
 Das Abholprogramm und das Dateiformat sind die der Buchhaltung; dort steht auch die Beschreibung im Einzelnen. Hier läuft es als zweiter Container mit eigenem Ordner und eigenem Schlüssel. Aufgehoben werden die letzten 30 Tage, 12 Monate und jedes Jahr. Gezählt wird nur, wovon es eine Sicherung gibt.
 
@@ -20,17 +18,11 @@ incoming/                      nur während gerade abgeholt wird
 
 ## Einrichten
 
-In der Anwendung ganz unten auf **Sicherung**.
+In der Anwendung ganz unten auf **Sicherung**. Das sehen nur Administratoren.
 
 1. **Schlüssel erzeugen.** Die Datei `cryptotracker-sicherung-….privat.pem` an zwei Orten ablegen, zum Beispiel im Passwortmanager und auf einem USB-Stick. Nicht auf der NAS, nicht im Repository. **Ohne sie ist jede Sicherung wertlos.**
-2. **Zugang anlegen.** Die Adresse des Rechners im Heimnetz soll gleich bleiben; das stellt man im Router ein (feste Zuordnung). Heraus kommt `cryptotracker-nas.zip` mit `docker-compose.yml`, `token` und `zertifikat.pem`, fertig ausgefüllt.
-3. **Firewall öffnen**, einmal in einer PowerShell als Administrator. Die Regel gilt nur für das eigene Heimnetz, und nur wenn Windows es als privates Netzwerk führt:
-
-   ```powershell
-   New-NetFirewallRule -DisplayName "Cryptotracker Sicherung" -Direction Inbound -Protocol TCP -LocalPort 5395 -RemoteAddress LocalSubnet -Profile Private -Action Allow
-   ```
-
-4. **Auf der NAS** die Ordner `/volume1/docker/ct-backup` und `/volume2/Storage/Sicherungen/Cryptotracker` anlegen, die drei Dateien in den ersten legen und die ZIP-Datei am Rechner löschen. Dann starten:
+2. **Zugang anlegen.** Heraus kommt `cryptotracker-nas.zip` mit `docker-compose.yml` und `token`, fertig ausgefüllt.
+3. **Auf der NAS** die Ordner `/volume1/docker/ct-backup` und `/volume2/Storage/Sicherungen/Cryptotracker` anlegen, die beiden Dateien in den ersten legen und die ZIP-Datei am Rechner löschen. Dann starten:
 
    ```bash
    cd /volume1/docker/ct-backup
@@ -43,7 +35,7 @@ In der Anwendung ganz unten auf **Sicherung**.
 
 Danach steht in der Anwendung „Alles gesichert“. Zuletzt einmal die [Wiederherstellung proben](#wiederherstellen).
 
-Abgeholt wird um 20 Uhr (`HB_TIME`), weil der Rechner dann eher an ist als in der Nacht. Ist er aus oder läuft die Anwendung nicht, versucht es die NAS alle 30 Minuten wieder.
+Abgeholt wird um 20 Uhr (`HB_TIME`). Klappt es nicht, versucht es die NAS alle 30 Minuten wieder.
 
 ## Wenn etwas nicht stimmt
 
@@ -51,10 +43,9 @@ Die Anwendung warnt oben auf jeder Seite, wenn seit einer Änderung 36 Stunden v
 
 | Im Protokoll oder in der Anwendung | Was tun |
 |---|---|
-| keine Verbindung | Ist der Rechner an und die Anwendung gestartet? Stimmt die Adresse in `docker-compose.yml`, gibt es die Firewall-Regel? |
-| Zertifikat abgelehnt | Adresse geändert oder Zugang neu angelegt: Die neuen drei Dateien müssen auf die NAS, danach `docker-compose up -d --force-recreate`. |
+| keine Verbindung | Ist die Anwendung erreichbar? Stimmt die Adresse in `docker-compose.yml`? |
+| Adresse der Anwendung geändert | Zugang neu anlegen: Die neuen Dateien müssen auf die NAS, danach `docker-compose up -d --force-recreate`. |
 | Zugangsschlüssel abgelehnt | Der Zugang wurde gesperrt oder neu angelegt, wie oben. |
-| Anschluss belegt | Die Anwendung läuft schon einmal. |
 | Schlüsseldatei verloren | Sofort einen neuen Schlüssel erzeugen. Die alten Sicherungen bleiben unlesbar. |
 | NAS gestohlen | „Zugang sperren“. Die Sicherungen darauf sind ohne Schlüsseldatei nicht lesbar. |
 
@@ -82,13 +73,26 @@ Ansehen, ohne die laufende Anwendung zu berühren:
 dotnet run --project src/CryptoTracker.Api --launch-profile lokal -- --Daten:Ordner=D:\Probe --urls=http://localhost:5392
 ```
 
-**Im Ernstfall** in einen neuen Ordner `.lokal` zurückspielen (den alten vorher umbenennen, nicht löschen) und die Sicherung neu einrichten. **Nach einer Probe** den Probeordner löschen: Er enthält alles unverschlüsselt.
+**Im Ernstfall** in einen neuen Ordner zurückspielen und ihn in eine leere Anwendung [einspielen](#daten-einspielen). **Nach einer Probe** den Probeordner löschen: Er enthält alles unverschlüsselt.
 
 Einmal im Jahr proben, am besten nach dem Festschreiben.
 
+## Daten einspielen
+
+Für den Umzug vom eigenen Rechner und für den Ernstfall. Das geht nur, solange die Anwendung noch keine Daten hat; Bestehendes überschreibt sie nie.
+
+1. Den Ordner packen. Das Werkzeug rechnet dabei jedes Jahr nach:
+
+   ```powershell
+   dotnet run --project tools/CryptoTracker.Sicherung -- packen .lokal "$HOME\Desktop\cryptotracker.zip"
+   ```
+
+2. In der Anwendung unter **Sicherung** bei „Daten einspielen“ auswählen. Sie rechnet noch einmal nach und übernimmt alles oder nichts.
+3. Die ZIP-Datei löschen, auch aus dem Papierkorb: **Sie ist nicht verschlüsselt.**
+4. Sicherung und Binance neu einrichten.
+
 ## Für Entwickler
 
-- `Verschluesselung` (Format HBK1), `Sicherungspaket` (Inhalt), `Wiederherstellung` in `Infrastructure`; `Sicherungsregel` in `Application`; `Sicherungsdienst` und `Abholdienst` in `Api`.
-- Der `Abholdienst` ist ein eigener kleiner Server. Neue Endpunkte der Anwendung sind dort von selbst nicht erreichbar.
-- Eine neue Datei in `.lokal` gehört ohne Zutun zur Sicherung.
-- Im Profil `beispiel` lauscht der Abholdienst nur auf dem eigenen Rechner (Port 5396). `Sicherung:NurLokal=true` macht dasselbe für eine Probe mit anderen Daten.
+- `Verschluesselung` (Format HBK1), `Sicherungspaket` (Inhalt), `Wiederherstellung` in `Infrastructure`; `Sicherungsregel` in `Application`; `Sicherungsdienst`, `Abholzugang` und `AbholController` in `Api`.
+- Der Zugangsschlüssel gilt nur für Aktionen mit `AuthPolicies.Backup`. Alles andere verlangt eine Anmeldung mit zweitem Faktor.
+- Eine neue Datei in der Datenablage gehört ohne Zutun zur Sicherung. Einstellungen (`core.Einstellungen`) gehören nicht dazu.

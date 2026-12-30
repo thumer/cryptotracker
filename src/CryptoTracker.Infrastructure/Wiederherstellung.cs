@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CryptoTracker.Application;
 
 namespace CryptoTracker.Infrastructure;
@@ -15,7 +16,7 @@ public sealed record Wiederhergestellt(string Satz, Paketliste Liste, IReadOnlyL
 }
 
 /// <summary>Liest den Ordner, den das Abholprogramm auf der NAS führt, und bringt eine Sicherung zurück.</summary>
-public static class Wiederherstellung
+public static partial class Wiederherstellung
 {
     private const string Zeitformat = "yyyy-MM-dd'T'HH-mm-ss'Z'";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -90,11 +91,49 @@ public static class Wiederherstellung
             File.WriteAllBytes(hin, inhalt);
         }
 
-        var neu = new LokalerOrdner(ziel);
+        return Vergleiche(name, liste, new LokalerOrdner(ziel));
+    }
+
+    /// <summary>Prüft ein entschlüsseltes Paket, bevor es irgendwo eingespielt wird.</summary>
+    /// <returns>Seine Dateien, wenn daraus dasselbe herauskommt wie beim Packen.</returns>
+    public static IReadOnlyList<Abzugsdatei> Pruefe(byte[] paket)
+    {
+        var (liste, dateien) = Sicherungspaket.Entpacke(paket);
+        if (dateien.Any(d => !Dateiname().IsMatch(d.Name) || Datenablage.Einstellungen.Contains(d.Name)) || dateien.DistinctBy(d => d.Name, StringComparer.OrdinalIgnoreCase).Count() != dateien.Count)
+            throw new Sicherungsfehler("Die Sicherung enthält einen ungültigen Dateinamen.");
+        var ablage = new Datenablage(new Zwischenspeicher(dateien));
+        if (!ablage.Vorhanden)
+            throw new Sicherungsfehler("In diesem Paket fehlen die Daten.");
+        try
+        {
+            return Vergleiche("", liste, ablage).Gleich ? dateien : throw new Sicherungsfehler("Aus diesem Paket kommt heute etwas anderes heraus als beim Packen. Es wurde nichts eingespielt.");
+        }
+        catch (Exception e) when (e is JsonException or InvalidDataException)
+        {
+            throw new Sicherungsfehler("Der Inhalt der Sicherung lässt sich nicht lesen.", e);
+        }
+    }
+
+    private static Wiederhergestellt Vergleiche(string satz, Paketliste liste, Datenablage neu)
+    {
         var grundlage = neu.Lade();
         var jetzt = Sicherungspaket.Jahre(grundlage).ToHashSet();
         var fehlend = grundlage.Buch.Jahre.Select(j => j.Abschluss).OfType<Jahresabschluss>().SelectMany(a => new[] { a.Excel, a.Pdf })
             .Where(d => neu.Hole(d.Name) is not { } da || Sicherungspaket.Sha256(da) != d.Sha256).Select(d => d.Name).ToList();
-        return new Wiederhergestellt(name, liste, liste.Jahre.Where(j => !jetzt.Contains(j)).ToList(), fehlend);
+        return new Wiederhergestellt(satz, liste, liste.Jahre.Where(j => !jetzt.Contains(j)).ToList(), fehlend);
+    }
+
+    /// <summary>Höchstens ein Unterordner, kein Name beginnt mit einem Punkt.</summary>
+    [GeneratedRegex(@"^([\p{L}\p{N}_-]{1,50}/)?[\p{L}\p{N}_-][\p{L}\p{N} ._-]{0,199}\z")]
+    private static partial Regex Dateiname();
+
+    /// <summary>Nur zum Nachrechnen; geschrieben wird nichts.</summary>
+    private sealed class Zwischenspeicher(IReadOnlyList<Abzugsdatei> dateien) : IDateispeicher
+    {
+        public IReadOnlyList<Dateistand> Stand() => dateien.Select(d => new Dateistand(d.Name, 1, default)).ToList();
+        public byte[]? Lies(string name) => dateien.FirstOrDefault(d => d.Name == name)?.Inhalt;
+        public void Schreibe(IReadOnlyList<Abzugsdatei> neue) => throw new NotSupportedException();
+        public byte[]? LiesEinstellung(string name) => null;
+        public void SchreibeEinstellung(string name, byte[]? inhalt) => throw new NotSupportedException();
     }
 }

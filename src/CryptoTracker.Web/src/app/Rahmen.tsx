@@ -1,16 +1,22 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet } from '@tanstack/react-router'
-import { Calculator, CircleHelp, Landmark, List, Wallet } from 'lucide-react'
+import { Calculator, CircleHelp, Download, Landmark, List, UserRound, Wallet } from 'lucide-react'
 import { klaerungAbfrage, sicherungAbfrage, standAbfrage } from '../api/abfragen.ts'
+import { useSession } from '../konto/auth/session.tsx'
 import { datum, datumUhrzeit } from '../ui/format.ts'
 
 const eintrag =
   'relative flex min-h-11 items-center justify-center gap-2 rounded-control px-3 font-medium whitespace-nowrap max-sm:min-w-0 max-sm:flex-1 max-sm:flex-col max-sm:gap-0.5 max-sm:px-0.5 max-sm:py-1.5 max-sm:text-xs text-ink-muted no-underline hover:bg-sunken hover:text-ink data-[status=active]:bg-accent-soft data-[status=active]:text-accent'
 
+const fusslink = 'inline-flex min-h-11 items-center'
+
 export function Rahmen() {
+  const { session, signOut } = useSession()
+  const person = session.status === 'signedIn' ? session : null
+  const verwaltet = person?.user.isAdmin === true
   const stand = useQuery(standAbfrage).data
   const klaerung = useQuery(klaerungAbfrage).data
-  const sicherung = useQuery(sicherungAbfrage).data
+  const sicherung = useQuery({ ...sicherungAbfrage, enabled: verwaltet }).data
   const letzte = sicherung?.laeufe.find((l) => l.lesbar)
   const offen = klaerung ? klaerung.offen.length + klaerung.notizen.length : 0
 
@@ -44,6 +50,19 @@ export function Rahmen() {
               {offen > 0 ? <span className="rounded-full bg-warning-soft px-1.5 text-sm text-warning tabular-nums max-sm:absolute max-sm:top-0.5 max-sm:left-[calc(50%+0.375rem)] max-sm:text-xs">{offen}</span> : null}
             </Link>
           </nav>
+          {/* Am Handy steht der Knopf auf den Seiten Bestand und Vorgänge. */}
+          <div className="flex gap-1 max-sm:hidden">
+          <Link to="/importieren" className={eintrag} activeOptions={{ includeSearch: false }}>
+            <Download aria-hidden="true" className="size-4" />
+            <span className="max-xl:sr-only">Einlesen</span>
+          </Link>
+          {person && !person.demoMode ? (
+            <Link to="/mein-zugang" className={eintrag} title={person.user.displayName}>
+              <UserRound aria-hidden="true" className="size-4" />
+              <span className="sr-only">Mein Zugang</span>
+            </Link>
+          ) : null}
+          </div>
         </div>
       </header>
 
@@ -62,9 +81,20 @@ export function Rahmen() {
       </main>
 
       <footer className="mx-auto w-full max-w-7xl px-4 pb-6 text-sm text-ink-muted sm:px-6">
-        {stand?.datenBis ? `Letzter erfasster Vorgang: ${datum(stand.datenBis)}. ` : null}
-        {sicherung?.zugang ? `Die Daten liegen auf diesem Rechner${letzte ? `, verschlüsselt gesichert am ${datumUhrzeit(letzte.zeit)}` : ''}. ` : 'Alles bleibt auf diesem Rechner. '}
-        <Link to="/sicherung" className="inline-block py-2">{sicherung?.lage === 'NichtEingerichtet' ? 'Sicherung einrichten' : 'Sicherung'}</Link>
+        <p>
+          {stand?.datenBis ? `Letzter erfasster Vorgang: ${datum(stand.datenBis)}. ` : null}
+          {letzte ? `Verschlüsselt gesichert am ${datumUhrzeit(letzte.zeit)}.` : null}
+        </p>
+        <nav aria-label="Zugang und Sicherung" className="flex flex-wrap gap-x-5">
+          {verwaltet ? <Link to="/sicherung" className={fusslink}>{sicherung?.lage === 'NichtEingerichtet' ? 'Sicherung einrichten' : 'Sicherung'}</Link> : null}
+          {person && !person.demoMode ? (
+            <>
+              {verwaltet ? <Link to="/zugaenge" className={fusslink}>Zugänge</Link> : null}
+              <Link to="/mein-zugang" className={fusslink}>Mein Zugang</Link>
+              <button type="button" onClick={() => void signOut()} className={`${fusslink} text-accent underline underline-offset-[3px] hover:text-accent-hover`}>Abmelden</button>
+            </>
+          ) : null}
+        </nav>
       </footer>
     </div>
   )

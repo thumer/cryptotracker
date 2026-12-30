@@ -129,6 +129,7 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
         {
             Uebernahme.Einstufung.Geschenk => AbgangArt.Geschenk,
             Uebernahme.Einstufung.Verloren => AbgangArt.Verloren,
+            Uebernahme.Einstufung.Gebuehr => AbgangArt.Gebuehr,
             _ => AbgangArt.Unbekannt
         };
         return new Abgang(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Menge, art) { Notiz = t.Kommentar };
@@ -138,7 +139,8 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
         => entscheidungen.Einstufungen.TryGetValue(t.Id, out var e)
             ? e
             : entscheidungen.Regeln
-                .FirstOrDefault(r => r.Eingang == t.Eingang && t.Kommentar?.StartsWith(r.Beginn, StringComparison.OrdinalIgnoreCase) == true)?.Einstufung;
+                .FirstOrDefault(r => r.Eingang == t.Eingang && t.Kommentar?.StartsWith(r.Beginn, StringComparison.OrdinalIgnoreCase) == true)?.Einstufung
+              ?? t.Einstufung;
 
     /// <summary>Vor dem Stichtag entsteht beim Tausch Altbestand; dafür ist kein Kurs nötig.</summary>
     private decimal? Marktwert(DateTimeOffset zeit, string von, decimal vonMenge, string nach, decimal nachMenge)

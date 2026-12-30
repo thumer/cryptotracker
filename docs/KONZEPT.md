@@ -65,9 +65,11 @@ Ist ein erfasster Verkauf größer als der Neubestand, sind die Coins schon weg.
 2. **Herkunft** – der Weg eines Bestands als Flussbild vom Euro bis zum heutigen Wallet. Ein Klick auf einen Abschnitt öffnet die Buchungen dahinter.
 3. **Vorgänge** – alle Käufe, Tausche, Transfers und Verkäufe mit ihrer Zuordnung.
 4. **Verkauf planen** – Coin, Menge und Topf wählen, Steuer sehen, vormerken.
-5. **Zu klären** – fehlende Gegenbuchungen, fehlende Kurse, unbekannter Verbleib.
+5. **Zu klären** – fehlende Gegenbuchungen, fehlende Kurse, unbekannter Verbleib. Offene Ein- und Ausgänge lassen sich hier einordnen, fehlende Kurse nachholen.
 6. **Finanzamt** – je Person und Jahr das Ergebnis, die Kennzahlen und der Nachweis.
-7. **Import und Sicherung.**
+7. **Einlesen** – neue Bewegungen aus Dateien oder direkt von Binance.
+8. **Sicherung** – Abholen durch die NAS, Daten einspielen; nur für Administratoren.
+9. **Mein Zugang** und **Zugänge** – Passwort, Passkeys, zweiter Faktor; wer sich anmelden darf.
 
 ### Das Flussbild
 
@@ -108,30 +110,60 @@ Die Buchhaltung kennt heute nur die Arbeitnehmerveranlagung (L 1). Ein Verkauf m
 
 - .NET-API und React (Vite, TanStack Query und Router, Tailwind) mit den Bausteinen und Farben der Buchhaltung. Die Blazor-Oberfläche entfällt am Ende.
 - Schichten: `Domain` (Posten, Zuordnung, Steuerregeln; ohne Datenbank), `Application`, `Infrastructure`, `Api`, `Web`.
-- Die bestehenden Importe bleiben. Rohdaten der Importe werden nie verändert; Posten und Wege entstehen daraus und lassen sich jederzeit neu berechnen.
-- Anmeldung bleibt die vorgeschaltete Microsoft-Anmeldung von Azure App Service. Ausgenommen ist nur der Abruf der Sicherung mit eigenem Zugangsschlüssel.
+- Neue Bewegungen kommen über „Einlesen“ dazu, siehe unten; die Importe der alten Oberfläche bleiben dort unverändert. Rohdaten der Importe werden nie verändert; Posten und Wege entstehen daraus und lassen sich jederzeit neu berechnen.
+- **Anmeldung** wie in der Buchhaltung: Passwort und Authenticator-App oder Passkey, Link zum Zurücksetzen per E-Mail, Wiederherstellungscodes. Selbst registrieren kann sich niemand; ein Administrator legt Zugänge an. Wer einen Zugang hat, sieht alle Daten.
+- Jeder Endpunkt verlangt eine Sitzung mit zweitem Faktor, ohne dass man etwas dazuschreibt; Ausnahmen stehen ausdrücklich an der Aktion. Ändernde Anfragen brauchen den Kopf `X-Cryptotracker`, damit keine fremde Webseite im selben Browser etwas speichern kann.
+- **Betrieb in Azure** wie bei der Buchhaltung, siehe [AUSROLLEN.md](AUSROLLEN.md).
 
 ## Sicherung
 
-Wie in der Buchhaltung: Die NAS holt jeden Tag einen vollständigen Abzug, dasselbe Abholprogramm in einem zweiten Container. Er ist verschlüsselt, bevor er den Rechner verlässt, und nur mit dem privaten Schlüssel lesbar. Einrichten, Zurückspielen und was dabei im Heimnetz offen ist, steht in [SICHERUNG.md](SICHERUNG.md).
+Wie in der Buchhaltung: Die NAS holt jeden Tag einen vollständigen Abzug, dasselbe Abholprogramm in einem zweiten Container. Er ist verschlüsselt, bevor er die Anwendung verlässt, und nur mit dem privaten Schlüssel lesbar. Einrichten und Zurückspielen steht in [SICHERUNG.md](SICHERUNG.md).
 
-## Die neue Oberfläche
+## Daten und Betriebsarten
 
-Läuft bis zur Abnahme nur auf dem eigenen Rechner, neben der alten Oberfläche. Sie liest den Ordner `.lokal` und schreibt dort nur `zuordnungen.json` (eigene Zuordnungen, gemerkte Planungen, festgeschriebene Jahre) und den Ordner `finanzamt/` mit den festgeschriebenen Nachweisen. Beides lässt sich nicht neu erzeugen. Der Zugang der NAS steht in `sicherung.json`. Alles andere in dem Ordner gehört zur [Sicherung](SICHERUNG.md). Im Profil `beispiel` bleibt alles nur im Speicher.
+Alles liegt als benannte Dateien in der Datenbank (`core.Dateien`). Jedes Speichern legt eine neue Fassung an, mit Zeit und Person; ändern und löschen verhindert ein Trigger. So bleibt nachvollziehbar, wer wann was festgelegt hat. Speichern zwei gleichzeitig, bekommt der zweite einen Hinweis, und es geht nichts verloren.
+
+| Datei | Inhalt |
+|---|---|
+| `daten.json`, `entscheidungen.json` | Übernommene Rohdaten und Entscheidungen; werden nie geändert |
+| `importe.json`, `importe/` | Alles Eingelesene und die unveränderten Originale |
+| `zuordnungen.json` | Eigene Zuordnungen, gemerkte Planungen, festgeschriebene Jahre |
+| `finanzamt/` | Festgeschriebene Nachweise |
+| `kurse.json` | Tageskurse |
+
+| Betriebsart (`App:Mode`) | Daten | Anmeldung |
+|---|---|---|
+| `Normal` | Datenbank | ja |
+| `Demo` | erfunden, nur im Speicher | nein, nur auf dem eigenen Rechner |
+| `Lokal` | ein Ordner, etwa eine zurückgespielte Sicherung | nein, nur auf dem eigenen Rechner |
+
+Zum Entwickeln einmal bauen und dann eines der drei Profile starten:
 
 ```powershell
 npm --prefix src/CryptoTracker.Web ci
 npm --prefix src/CryptoTracker.Web run build
-dotnet run --project src/CryptoTracker.Api --launch-profile lokal
+dotnet run --project src/CryptoTracker.DbMigrator -- --connection "Server=(localdb)\MSSQLLocalDB;Database=Cryptotracker_Dev;Integrated Security=true;TrustServerCertificate=true"
+dotnet run --project src/CryptoTracker.Api --launch-profile datenbank
 ```
 
-Danach ist sie unter `http://localhost:5390` erreichbar. Das Profil `beispiel` zeigt auf Port 5391 erfundene Daten; nur daraus dürfen Bilder in dieses Repository.
+`datenbank` läuft auf Port 5392 (E-Mails stehen im Protokoll), `beispiel` auf 5391 mit erfundenen Daten, `lokal` auf 5390 mit dem Ordner `.lokal`; nur aus `beispiel` dürfen Bilder in dieses Repository. `starten.cmd` baut den aktuellen Stand und öffnet ihn mit dem Ordner `.lokal`.
 
 - `Application` bereitet das Ergebnis des Fachkerns für die Seiten auf, `Infrastructure` liest Dateien und Kurse, `Api` liefert beides aus. Die Oberfläche rechnet keine Beträge.
 - Aktuelle Kurse kommen immer für alle Coins auf einmal, damit niemand erfährt, welche im Bestand sind.
 - **Flussbild:** Jeder Faden sind dieselben Coins vom ersten Kauf bis zum Ziel, so breit wie die eingesetzten Euro und in der Farbe des Coins, in dem sie gerade stecken. Stehen mehr als sechs Kästen übereinander, werden gleichartige je Tag, je Monat und zuletzt ganz zusammengefasst. Wege unter einem halben Prozent sind ausgeblendet und lassen sich einblenden.
 - **Zu klären** nennt nur, woran heute mindestens 5 € hängen. Der Rest steht zugeklappt darunter.
-- Eine Anmeldung gibt es noch nicht. Die Schnittstelle antwortet deshalb nur unter `localhost` und darf so nicht ins Netz. Im Heimnetz erreichbar ist nur der eigene, kleine Server für die Sicherung. Ändernde Anfragen brauchen den Kopf `X-Cryptotracker`, damit keine fremde Webseite im selben Browser etwas speichern kann.
+
+## Einlesen
+
+- **Dateien** erkennt die Anwendung an ihren Spalten: Binance (Handel, Convert, Ein- und Auszahlungen, Kontoauszug), bitcoin.de (Kontoauszug je Coin), Bitpanda, Ledger Live und eine eigene Tabelle. Lässt sich eine Zeile nicht lesen, wird aus der Datei nichts übernommen.
+- **Direkt von Binance** geht es mit einem Schlüssel, der nur lesen darf. Darf er mehr, wird er abgelehnt. Es gibt nur lesende Abfragen; der geheime Teil liegt im Key Vault (am eigenen Rechner mit der Windows-Anmeldung verschlüsselt) und wird weder angezeigt noch mitgesichert. Der Kontostand laut Binance steht in der Vorschau neben dem berechneten Bestand.
+- **Vorschau zuerst:** Jede Zeile ist neu, schon da, ausgelassen oder zu prüfen. Gespeichert wird nur, was angehakt ist; Unsicheres ist nicht vorgewählt.
+- **Doppeltes** erkennt der Abgleich am Hash der Überweisung oder an Coin, Menge und Zeit. Jede vorhandene Zeile zählt nur einmal: Zwei gleiche Käufe bleiben zwei. Teilausführungen und ihre Summe gelten als dasselbe.
+- **Zurücknehmen** lässt sich jeder Import als Ganzes. Beides, Einlesen und Zurücknehmen, wird abgelehnt, wenn es ein festgeschriebenes Jahr ändern würde.
+- Zugänge ordnet nur ein eindeutiger Text der Börse von selbst ein (Staking, Airdrop, Zinsen). Alles andere kommt nach „Zu klären“.
+- Nach außen gehen beim Nachholen von Tageskursen nur Coin und Datum.
+
+Offen: P2P-Käufe, Futures, Margin und Handelspaare, die Binance nicht mehr führt, werden nicht geholt. Ein Umtausch zwischen ETH und BETH über das Staking von Binance fehlt beim direkten Abruf; im Kontoauszug steht er.
 
 ## Datenübernahme
 

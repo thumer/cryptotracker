@@ -4,6 +4,9 @@ import { BestandSeite } from '../bestand/BestandSeite.tsx'
 import { FinanzamtSeite } from '../finanzamt/FinanzamtSeite.tsx'
 import { JahrSeite } from '../finanzamt/JahrSeite.tsx'
 import { BestandHerkunftSeite, VorgangSeite } from '../herkunft/HerkunftSeiten.tsx'
+import { ImportSeite } from '../import/ImportSeite.tsx'
+import { AccountPage } from '../konto/pages/AccountPage.tsx'
+import { UsersPage } from '../konto/pages/UsersPage.tsx'
 import { KlaerungSeite } from '../klaerung/KlaerungSeite.tsx'
 import { PlanenSeite } from '../planen/PlanenSeite.tsx'
 import { filterarten, type Filterart } from '../vorgaenge/filter.ts'
@@ -70,8 +73,16 @@ const finanzamt = createRoute({
 const jahr = createRoute({ getParentRoute: () => wurzel, path: '/finanzamt/$person/$jahr', component: JahrSeite })
 const klaerung = createRoute({ getParentRoute: () => wurzel, path: '/zu-klaeren', component: KlaerungSeite })
 const sicherung = createRoute({ getParentRoute: () => wurzel, path: '/sicherung', component: SicherungSeite })
+const meinZugang = createRoute({ getParentRoute: () => wurzel, path: '/mein-zugang', component: AccountPage })
+const zugaenge = createRoute({ getParentRoute: () => wurzel, path: '/zugaenge', component: UsersPage })
+const importieren = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/importieren',
+  validateSearch: (suche: Record<string, unknown>): { wallet?: string } => ({ wallet: text(suche['wallet']) }),
+  component: ImportSeite,
+})
 
-export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung]), scrollRestoration: true })
+export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, meinZugang, zugaenge]), scrollRestoration: true })
 
 declare module '@tanstack/react-router' {
   interface Register {

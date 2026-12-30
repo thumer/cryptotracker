@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Download } from 'lucide-react'
 import { bestandAbfrage } from '../api/abfragen.ts'
 import type { Coin, Personenbestand, Platz, Topfsumme } from '../api/typen.ts'
-import { CoinName, Fehler, Karte, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
+import { CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
 import { anzahl, datumUhrzeit, euro, menge } from '../ui/format.ts'
 
@@ -21,12 +21,19 @@ export function BestandSeite() {
   if (abfrage.isError) return <Fehler fehler={abfrage.error} />
   const { personen, kursstand } = abfrage.data
   const gewaehlt = personen.find((p) => p.person === person) ?? personen[0]
-  if (!gewaehlt) return <p>Es ist noch kein Bestand da.</p>
+  if (!gewaehlt)
+    return (
+      <div className="grid max-w-prose justify-items-start gap-4">
+        <h1>Bestand</h1>
+        <p>Es ist noch nichts da. Lies zuerst Dateien deiner Börsen und Wallets ein. Vorhandene Daten aus einem Paket lassen sich unter „Sicherung“ einspielen.</p>
+        <Link to="/importieren" className={knopfAussehen('haupt')}><Download aria-hidden="true" className="size-4" />Einlesen</Link>
+      </div>
+    )
 
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1>Bestand</h1>
+        <div className="flex items-center gap-4"><h1>Bestand</h1><Link to="/importieren" className={`${knopfAussehen('neben', 'klein')} sm:hidden`}><Download aria-hidden="true" className="size-4" />Einlesen</Link></div>
         {personen.length > 1 ? (
           <Umschalter
             titel="Person"

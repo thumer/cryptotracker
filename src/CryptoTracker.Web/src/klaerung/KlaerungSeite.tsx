@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, CircleCheck, StickyNote } from 'lucide-react'
-import { klaerungAbfrage } from '../api/abfragen.ts'
-import type { KlaerungArt, Klaerpunkt } from '../api/typen.ts'
-import { CoinName, Fehler, Karte, Laedt } from '../ui/Bausteine.tsx'
+import { useState } from 'react'
+import { holeKurse, importAbfrage, klaerungAbfrage, ordneEin } from '../api/abfragen.ts'
+import type { Einordnung, Einstufung, KlaerungArt, Klaerpunkt } from '../api/typen.ts'
+import { Auswahl, CoinName, Fehler, Karte, Knopf, Laedt } from '../ui/Bausteine.tsx'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
 
 const erklaerung: Record<KlaerungArt, { titel: string; text: string }> = {
@@ -20,7 +21,7 @@ export function KlaerungSeite() {
   const abfrage = useQuery(klaerungAbfrage)
   if (abfrage.isPending) return <Laedt />
   if (abfrage.isError) return <Fehler fehler={abfrage.error} />
-  const { notizen, offen, erledigt, fehlendeKurse } = abfrage.data
+  const { notizen, offen, erledigt, fehlendeKurse, eingeordnet } = abfrage.data
   const nichts = notizen.length + offen.length + fehlendeKurse.length === 0
 
   return (
@@ -59,10 +60,7 @@ export function KlaerungSeite() {
       ) : null}
 
       {fehlendeKurse.length > 0 ? (
-        <section>
-          <h2>Fehlende Tageskurse</h2>
-          <p className="text-ink-muted">{fehlendeKurse.join(', ')}</p>
-        </section>
+        <FehlendeKurse kurse={fehlendeKurse} />
       ) : null}
 
       {erledigt.length > 0 ? (
@@ -76,7 +74,79 @@ export function KlaerungSeite() {
           </div>
         </details>
       ) : null}
+
+      {eingeordnet.length > 0 ? <Eingeordnet liste={eingeordnet} /> : null}
     </div>
+  )
+}
+
+function FehlendeKurse({ kurse }: { kurse: string[] }) {
+  const holen = useMutation({ mutationFn: holeKurse })
+  return (
+    <section className="grid justify-items-start gap-3">
+      <h2>Fehlende Tageskurse</h2>
+      <p className="text-ink-muted">{kurse.join(', ')}</p>
+      <Knopf onClick={() => holen.mutate()} disabled={holen.isPending}>{holen.isPending ? 'Wird geholt …' : 'Kurse holen'}</Knopf>
+      {holen.isError ? <Fehler fehler={holen.error} /> : null}
+      {holen.isSuccess && holen.data > 0 ? <p role="status">{anzahl(holen.data, 'Kurs war', 'Kurse waren')} bei Binance nicht zu bekommen.</p> : null}
+    </section>
+  )
+}
+
+const einstufungen: Record<Einstufung, string> = {
+  Zahlung: 'Damit bezahlt', Geschenk: 'Verschenkt', Verloren: 'Verloren', Gebuehr: 'Netzwerkgebühr', Unbekannt: 'Weiß ich nicht mehr',
+  OhneKosten: 'Staking, Airdrop oder Fork', LaufendeEinkunft: 'Zinsen', Unbelegt: 'Weiß ich nicht mehr', Ignorieren: 'Zählt nicht',
+}
+const moeglich = (eingang: boolean): Einstufung[] => (eingang ? ['OhneKosten', 'LaufendeEinkunft', 'Unbelegt'] : ['Zahlung', 'Geschenk', 'Gebuehr', 'Verloren', 'Unbekannt'])
+
+/** Legt fest, was ein Ein- oder Ausgang war: eine Überweisung zwischen eigenen Wallets oder etwas anderes. */
+function Einordnen({ punkt }: { punkt: Klaerpunkt }) {
+  const wallets = useQuery(importAbfrage)
+  const [wahl, setWahl] = useState('')
+  const speichern = useMutation({
+    mutationFn: () => ordneEin(punkt.vorgangId, wahl.startsWith('w:') ? { gegenwallet: wahl.slice(2) } : { einstufung: wahl as Einstufung }),
+  })
+  const eingang = punkt.eingang === true
+  const eigene = (wallets.data?.wallets ?? []).filter((w) => w.person !== punkt.person || w.anzeige !== punkt.walletname)
+  return (
+    <form className="grid gap-3 px-4 pb-4 sm:flex sm:flex-wrap sm:items-end sm:px-5" onSubmit={(e) => { e.preventDefault(); speichern.mutate() }}>
+      <div className="min-w-0 sm:w-96">
+        <Auswahl titel={eingang ? 'Woher kam das?' : 'Wohin ging das?'} wert={wahl} onWahl={setWahl}
+          wahl={[
+            { wert: '', text: 'Bitte wählen' }, ...moeglich(eingang).map((e) => ({ wert: e, text: einstufungen[e] })),
+            ...eigene.map((w) => ({ wert: `w:${w.name}`, text: `${eingang ? 'Von' : 'An'} ${w.anzeige} (${w.person})` })),
+          ]} />
+      </div>
+      <Knopf type="submit" disabled={wahl === '' || speichern.isPending}>Festlegen</Knopf>
+      {speichern.isError ? <div className="w-full"><Fehler fehler={speichern.error} /></div> : null}
+    </form>
+  )
+}
+
+function Eingeordnet({ liste }: { liste: Einordnung[] }) {
+  const oeffnen = useMutation({ mutationFn: (id: string) => ordneEin(id, {}) })
+  return (
+    <details className="group">
+      <summary className="flex min-h-11 w-fit items-center gap-1.5 rounded-control font-medium text-ink-muted hover:text-ink">
+        <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
+        {anzahl(liste.length, 'Bewegung', 'Bewegungen')} hier von dir eingeordnet
+      </summary>
+      {oeffnen.isError ? <Fehler fehler={oeffnen.error} /> : null}
+      <Karte className="mt-3">
+        <ul>
+          {liste.map((e) => (
+            <li key={e.vorgangId} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 last:border-b-0 sm:px-5">
+              <span className="w-24 text-ink-muted tabular-nums">{datum(e.tag)}</span>
+              <span className="inline-flex items-center gap-1.5 tabular-nums">{menge(e.menge)} <CoinName symbol={e.symbol} /></span>
+              <span className="min-w-0 flex-1 text-ink-muted">
+                {e.person}: {e.walletname}, {e.gegenwallet ? `${e.eingang ? 'von' : 'an'} ${e.gegenwallet}` : e.einstufung ? einstufungen[e.einstufung] : ''}
+              </span>
+              <Knopf art="leise" groesse="klein" disabled={oeffnen.isPending} onClick={() => oeffnen.mutate(e.vorgangId)}>Wieder öffnen</Knopf>
+            </li>
+          ))}
+        </ul>
+      </Karte>
+    </details>
   )
 }
 
@@ -103,6 +173,7 @@ function Gruppen({ punkte, mitBetrag }: { punkte: Klaerpunkt[]; mitBetrag?: bool
               {mitBetrag ? <span className="text-right tabular-nums">{p.betroffen === null ? 'Wert unbekannt' : `betrifft ${euro(p.betroffen)}`}</span> : null}
               <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-ink-faint" />
             </Link>
+            {p.art === 'NichtEingeordnet' ? <Einordnen punkt={p} /> : null}
           </li>
         ))}
       </ul>

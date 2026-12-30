@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using CryptoTracker.Api.Controllers;
 using FluentAssertions;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace CryptoTracker.Tests.Application;
 
@@ -12,7 +10,7 @@ public class BuchhaltungApiTests
     [Fact]
     public async Task Uebergabe_GibtEsErstNachDemFestschreibenUndOhneEinzelneVorgaenge()
     {
-        using var app = new WebApplicationFactory<FinanzamtController>();
+        using var app = new Beispielanwendung();
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Cryptotracker", "1");
 

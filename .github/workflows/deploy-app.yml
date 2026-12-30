@@ -1,0 +1,267 @@
+name: Deploy application
+
+# Runs on every merge to main and on demand. Builds and tests the application,
+# applies infrastructure changes when infra/ changed, brings the database to the
+# current schema and publishes API plus web app to the App Service.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      deployInfrastructure:
+        description: Also deploy infra/main.bicep
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# Shared with "Deploy infrastructure": only one deployment touches production at a time.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    outputs:
+      infraChanged: ${{ steps.changes.outputs.infraChanged }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Detect infrastructure changes
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.deployInfrastructure }}
+        run: |
+          changed=false
+          if [ "$REQUESTED" = "true" ]; then
+            changed=true
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            # An unknown or all-zero "before" means there is nothing to compare with; deploy to be safe.
+            if ! git cat-file -e "$BEFORE^{commit}" 2> /dev/null; then
+              changed=true
+            elif ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- infra/; then
+              changed=true
+            fi
+          fi
+          echo "infraChanged=$changed" >> "$GITHUB_OUTPUT"
+          echo "Infrastructure changed: $changed"
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: src/CryptoTracker.Web/package-lock.json
+
+      # Throwaway database for this run only; the password is generated per run.
+      - name: Start SQL Server
+        run: |
+          PASSWORD="Ct1!$(openssl rand -hex 16)"
+          echo "::add-mask::$PASSWORD"
+          docker run -d --name sql \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_SA_PASSWORD="$PASSWORD" \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+          echo "CT_TEST_SQL=Server=localhost,1433;User Id=sa;Password=$PASSWORD;TrustServerCertificate=true" >> "$GITHUB_ENV"
+          for attempt in $(seq 1 60); do
+            if docker exec sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$PASSWORD" -Q "SELECT 1" > /dev/null 2>&1; then
+              echo "SQL Server is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs sql
+          exit 1
+
+      - name: Test
+        run: dotnet test CryptoTracker.slnx --configuration Release
+
+      # The API serves the built web app from its wwwroot; without this step it would be published without pages.
+      - name: Check and build web app
+        working-directory: src/CryptoTracker.Web
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Publish application
+        run: dotnet publish src/CryptoTracker.Api --configuration Release --output publish/api
+
+      - name: Check that the web app is included
+        run: test -f publish/api/wwwroot/index.html
+
+      - name: Publish migrator
+        run: dotnet publish src/CryptoTracker.DbMigrator --configuration Release --output publish/migrator
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: publish
+          retention-days: 7
+          if-no-files-found: error
+
+  infrastructure:
+    name: Deploy infrastructure changes
+    needs: build
+    if: ${{ needs.build.outputs.infraChanged == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      DEPLOYER_PRINCIPAL_ID: ${{ vars.DEPLOYER_PRINCIPAL_ID }}
+      DEPLOYER_NAME: ${{ vars.DEPLOYER_NAME }}
+      INITIAL_ADMIN_EMAIL: ${{ vars.INITIAL_ADMIN_EMAIL }}
+      # Set only after the domain is bound (docs/AUSROLLEN.md); empty means <name>.azurewebsites.net.
+      CUSTOM_DOMAIN: ${{ vars.CUSTOM_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Show changes (what-if)
+        run: |
+          az deployment group what-if \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam
+
+      - name: Deploy
+        run: |
+          az deployment group create \
+            --name main \
+            --resource-group "$RESOURCE_GROUP" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.bicepparam \
+            --output none
+
+  deploy:
+    name: Migrate and deploy
+    needs: [build, infrastructure]
+    # Runs when the build succeeded and the infrastructure job succeeded or was not needed.
+    if: ${{ always() && needs.build.result == 'success' && (needs.infrastructure.result == 'success' || needs.infrastructure.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: publish
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read infrastructure outputs
+        id: infra
+        run: |
+          read_output() {
+            az deployment group show --resource-group "$RESOURCE_GROUP" --name main \
+              --query "properties.outputs.$1.value" --output tsv
+          }
+          {
+            echo "appName=$(read_output appName)"
+            echo "appUrl=$(read_output appUrl)"
+            echo "sqlServerFqdn=$(read_output sqlServerFqdn)"
+            echo "databaseName=$(read_output databaseName)"
+            echo "appIdentityName=$(read_output appIdentityName)"
+            echo "appIdentityClientId=$(read_output appIdentityClientId)"
+          } >> "$GITHUB_OUTPUT"
+
+      # GitHub-hosted runners are not covered by the server's "Azure services" rule,
+      # so this run opens the firewall for its own address and closes it again below.
+      - name: Open SQL firewall for this runner
+        id: firewall
+        env:
+          SQL_SERVER_FQDN: ${{ steps.infra.outputs.sqlServerFqdn }}
+        run: |
+          server="${SQL_SERVER_FQDN%%.*}"
+          rule="github-run-${{ github.run_id }}-${{ github.run_attempt }}"
+          address=$(curl --silent --fail --max-time 20 https://api.ipify.org)
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "rule=$rule" >> "$GITHUB_OUTPUT"
+          az sql server firewall-rule create \
+            --resource-group "$RESOURCE_GROUP" --server "$server" --name "$rule" \
+            --start-ip-address "$address" --end-ip-address "$address" --output none
+
+      # The deployer is Entra administrator of the SQL server; the sign-in above is reused.
+      - name: Migrate database and grant application access
+        env:
+          CT_MIGRATE_SQL: Server=tcp:${{ steps.infra.outputs.sqlServerFqdn }},1433;Database=${{ steps.infra.outputs.databaseName }};Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;Connection Timeout=60;
+          # Use the Azure CLI sign-in from above and nothing else. Without this the sign-in library
+          # first asks the metadata service of the runner for a managed identity; when that service
+          # answers "unauthorized" instead of not at all, the sign-in fails before the CLI is tried.
+          AZURE_TOKEN_CREDENTIALS: AzureCliCredential
+        run: |
+          # A new firewall rule can take a moment to become effective.
+          for attempt in $(seq 1 10); do
+            if dotnet publish/migrator/CryptoTracker.DbMigrator.dll \
+              --app-identity-name "${{ steps.infra.outputs.appIdentityName }}" \
+              --app-identity-client-id "${{ steps.infra.outputs.appIdentityClientId }}"; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed; waiting before the next try."
+            sleep 20
+          done
+          exit 1
+
+      - name: Close SQL firewall for this runner
+        if: ${{ always() && steps.firewall.outputs.rule != '' }}
+        run: |
+          az sql server firewall-rule delete \
+            --resource-group "$RESOURCE_GROUP" \
+            --server "${{ steps.firewall.outputs.server }}" \
+            --name "${{ steps.firewall.outputs.rule }}"
+
+      - name: Deploy to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ steps.infra.outputs.appName }}
+          package: publish/api
+
+      # The version carries the commit, so this proves the new build is the one answering.
+      - name: Check that the new version answers and its database works
+        run: |
+          url="${{ steps.infra.outputs.appUrl }}/api/health"
+          for attempt in $(seq 1 30); do
+            body=$(curl --silent --fail --max-time 20 "$url" || true)
+            echo "Attempt $attempt: $body"
+            if echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q "$GITHUB_SHA"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "The application did not report the new version in a healthy state."
+          exit 1

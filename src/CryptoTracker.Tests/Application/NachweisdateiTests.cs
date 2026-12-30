@@ -75,7 +75,7 @@ public class NachweisdateiTests
     [InlineData("POST", "/api/finanzamt/Anna/2024/oeffnen")]
     public async Task Festschreiben_VonEinerFremdenSeiteWirdAbgewiesen(string methode, string pfad)
     {
-        var client = new WebApplicationFactory<FinanzamtController>().CreateClient();
+        var client = new Beispielanwendung().CreateClient();
 
         var antwort = await client.SendAsync(new HttpRequestMessage(new HttpMethod(methode), pfad) { Content = JsonContent.Create(new { }) });
 
@@ -85,7 +85,7 @@ public class NachweisdateiTests
     [Fact]
     public async Task Schnittstelle_SchreibtFestSperrtUndOeffnetWieder()
     {
-        var client = new WebApplicationFactory<FinanzamtController>().CreateClient();
+        var client = new Beispielanwendung().CreateClient();
         client.DefaultRequestHeaders.Add("X-Cryptotracker", "1");
 
         (await client.PutAsync("/api/finanzamt/Anna/2023/abschluss", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);

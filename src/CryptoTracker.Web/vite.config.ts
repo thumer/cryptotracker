@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// Beim Entwickeln läuft die API getrennt: 5390 mit den eigenen Daten, 5391 mit den Beispieldaten.
+// Beim Entwickeln läuft die API getrennt: 5390 mit dem Ordner .lokal, 5391 mit den Beispieldaten, 5392 mit Datenbank und Anmeldung.
 const port = Number(process.env['CT_WEB_PORT'] ?? 5373)
 const api = process.env['CT_API_URL'] ?? 'http://localhost:5390'
 

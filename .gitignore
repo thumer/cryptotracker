@@ -246,3 +246,6 @@ ModelManifest.xml
 
 # Gebaute Oberfläche
 /src/CryptoTracker.Api/wwwroot/
+
+# Von starten.cmd gebaut
+/.programm/

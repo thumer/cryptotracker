@@ -1,4 +1,6 @@
+using CryptoTracker.Application.Import;
 using CryptoTracker.Domain;
+using CryptoTracker.Domain.Uebernahme;
 
 namespace CryptoTracker.Application;
 
@@ -6,22 +8,32 @@ public enum KlaerungArt { NichtEingeordnet, BestandReichtNicht, HerkunftUnbelegt
 
 /// <param name="Betroffen">So viele Euro hängen heute daran; <c>null</c>, wenn es sich nicht sagen lässt.</param>
 public sealed record Klaerpunkt(
-    KlaerungArt Art, string VorgangId, DateOnly Tag, string Person, string Walletname, string Symbol, decimal Menge, decimal? Betroffen, string? Notiz);
+    KlaerungArt Art, string VorgangId, DateOnly Tag, string Person, string Walletname, string Symbol, decimal Menge, decimal? Betroffen, string? Notiz)
+{
+    /// <summary>Nur bei <see cref="KlaerungArt.NichtEingeordnet"/>: Es kam etwas dazu, sonst ging etwas weg.</summary>
+    public bool? Eingang { get; init; }
+}
+
+/// <summary>Ein Ein- oder Ausgang, den die Person hier eingeordnet hat.</summary>
+/// <param name="Gegenwallet">Statt einer Einstufung: das eigene Wallet auf der anderen Seite.</param>
+public sealed record Einordnung(
+    string VorgangId, DateOnly Tag, string Person, string Walletname, string Symbol, decimal Menge, bool Eingang, Einstufung? Einstufung, string? Gegenwallet);
 
 public sealed record Notizpunkt(string Titel, string Text);
 
 /// <param name="Notizen">Von einer Person festgehalten.</param>
 /// <param name="Offen">Davon hängt merklich etwas ab: ein heutiger Bestand oder eine Steuer.</param>
+/// <param name="Eingeordnet">Eigene Entscheidungen; sie lassen sich wieder öffnen.</param>
 /// <param name="Erledigt">Ohne Folgen; steht nur da, damit nichts verschwiegen wird.</param>
 public sealed record Klaerungsantwort(
-    IReadOnlyList<Notizpunkt> Notizen, IReadOnlyList<Klaerpunkt> Offen, IReadOnlyList<Klaerpunkt> Erledigt, IReadOnlyList<string> FehlendeKurse);
+    IReadOnlyList<Notizpunkt> Notizen, IReadOnlyList<Klaerpunkt> Offen, IReadOnlyList<Klaerpunkt> Erledigt, IReadOnlyList<string> FehlendeKurse, IReadOnlyList<Einordnung> Eingeordnet);
 
 public static class Klaerung
 {
     /// <summary>Darunter ist es eine Kleinigkeit, um die sich niemand kümmern muss.</summary>
     public const decimal Kleinigkeit = 5m;
 
-    public static Klaerungsantwort Erstelle(Grundlage grundlage, Kursliste kurse)
+    public static Klaerungsantwort Erstelle(Grundlage grundlage, Kursliste kurse, Importbuch? buch = null, Daten? zeilen = null)
     {
         var namen = new Walletnamen(grundlage.Entscheidungen);
         var ergebnis = grundlage.Ergebnis;
@@ -42,14 +54,14 @@ public static class Klaerung
             .Concat(ergebnis.Bestand.Where(p => p.Topf == Topf.Neubestand && p.Anschaffungskosten is null).Select(p => p.VorgangId))
             .ToHashSet();
 
-        var klaerfaelle = grundlage.Uebernahme.Klaerfaelle.Select(k => Domain.Uebernahme.Uebernehmer.TransaktionId(k.Zeile.Id)).ToHashSet();
+        var klaerfaelle = grundlage.Uebernahme.Klaerfaelle.Select(k => Uebernehmer.TransaktionId(k.Zeile.Id)).ToHashSet();
         var offen = new List<Klaerpunkt>();
         var erledigt = new List<Klaerpunkt>();
 
         foreach (var k in grundlage.Uebernahme.Klaerfaelle)
             offen.Add(new Klaerpunkt(
-                KlaerungArt.NichtEingeordnet, Domain.Uebernahme.Uebernehmer.TransaktionId(k.Zeile.Id), Steuerregeln.Tag(k.Zeile.Zeit),
-                namen.Person(k.Zeile.Wallet), namen.Name(k.Zeile.Wallet), k.Zeile.Symbol, k.Zeile.Menge, null, k.Zeile.Kommentar));
+                KlaerungArt.NichtEingeordnet, Uebernehmer.TransaktionId(k.Zeile.Id), Steuerregeln.Tag(k.Zeile.Zeit),
+                namen.Person(k.Zeile.Wallet), namen.Name(k.Zeile.Wallet), k.Zeile.Symbol, k.Zeile.Menge, null, k.Zeile.Kommentar) { Eingang = k.Zeile.Eingang });
 
         // Ein Verkauf gegen Euro, für den die Standardregel an den Altbestand musste, wartet auf eine Bestätigung.
         // Tausche und Zahlungen sind geschehen und zu klein, um dafür Aufgaben zu erzeugen.
@@ -79,7 +91,13 @@ public static class Klaerung
         return new Klaerungsantwort(
             grundlage.Entscheidungen.OffenePunkte.Select(o => new Notizpunkt(o.Titel, o.Text)).ToList(),
             offen.OrderByDescending(p => p.Tag).ToList(), erledigt.OrderByDescending(p => p.Tag).ToList(),
-            grundlage.FehlendeKurse.Select(f => $"{f.Symbol} am {f.Tag:dd.MM.yyyy}").ToList());
+            grundlage.FehlendeKurse.Select(f => $"{f.Symbol} am {f.Tag:dd.MM.yyyy}").ToList(),
+            buch is null || zeilen is null ? [] : zeilen.Transaktionen.Where(t => buch.Einstufungen.ContainsKey(t.Id) || buch.Gegenwallets.ContainsKey(t.Id))
+                .OrderByDescending(t => t.Zeit)
+                .Select(t => new Einordnung(
+                    Uebernehmer.TransaktionId(t.Id), Steuerregeln.Tag(t.Zeit), namen.Person(t.Wallet), namen.Name(t.Wallet), t.Symbol, t.Menge, t.Eingang,
+                    buch.Einstufungen.TryGetValue(t.Id, out var e) ? e : null, buch.Gegenwallets.GetValueOrDefault(t.Id) is { } w ? $"{namen.Name(w)} ({namen.Person(w)})" : null))
+                .ToList());
     }
 
     private static Posten Anfang(Ergebnis ergebnis, string postenId)

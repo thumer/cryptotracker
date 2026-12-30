@@ -1,7 +1,8 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import type {
-  Bestand, Herkunft, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zuordnung, Zuordnungseingabe,
+  Bestand, Binancelage, Einstufung, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zuordnung, Zuordnungseingabe,
 } from './typen.ts'
+import { apiErrorFrom } from '../konto/api/client.ts'
 
 /** Eine Ablehnung mit einem Satz vom Server, der sagt, was zu tun ist. */
 export class Abgelehnt extends Error {}
@@ -12,10 +13,11 @@ async function frage(pfad: string, init: RequestInit): Promise<Response> {
     antwort = await fetch(`/api${pfad}`, init)
   } catch (fehler) {
     if (fehler instanceof DOMException && fehler.name === 'AbortError') throw fehler
-    throw new Error('Die Anwendung ist nicht erreichbar. Läuft sie noch auf diesem Rechner?', { cause: fehler })
+    throw new Error('Die Anwendung ist nicht erreichbar. Bitte die Verbindung prüfen.', { cause: fehler })
   }
   if (antwort.status === 404) throw new Error('Das wurde nicht gefunden. Vielleicht haben sich die Daten geändert.')
   if (antwort.status === 400) throw new Abgelehnt(((await antwort.json()) as { title?: string }).title ?? 'Diese Eingabe passt nicht.')
+  if (antwort.status === 401 || antwort.status === 409 || antwort.status === 413 || antwort.status === 429) throw await apiErrorFrom(antwort, pfad)
   if (!antwort.ok) throw new Error('Das hat nicht geklappt. Bitte die Seite neu laden.')
   return antwort
 }
@@ -25,8 +27,8 @@ const hole = async <T>(pfad: string, signal: AbortSignal) => (await (await frage
 /** Der eigene Kopf zeigt dem Server, dass die Anfrage aus dieser Oberfläche kommt. */
 const sende = (methode: 'POST' | 'PUT' | 'DELETE', pfad: string, inhalt?: unknown, signal?: AbortSignal) =>
   frage(pfad, {
-    method: methode, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Cryptotracker': '1' },
-    ...(inhalt === undefined ? {} : { body: JSON.stringify(inhalt) }), ...(signal ? { signal } : {}),
+    method: methode, headers: { Accept: 'application/json', 'X-Cryptotracker': '1', ...(inhalt instanceof FormData ? {} : { 'Content-Type': 'application/json' }) },
+    ...(inhalt === undefined ? {} : { body: inhalt instanceof FormData ? inhalt : JSON.stringify(inhalt) }), ...(signal ? { signal } : {}),
   })
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60_000, retry: false } } })
@@ -89,6 +91,17 @@ export const nachweisAdresse = (person: string, jahr: number, art: 'Excel' | 'Pd
 
 export const sicherungAbfrage = queryOptions({ queryKey: ['sicherung'], queryFn: ({ signal }) => hole<Sicherung>('/sicherung', signal) })
 
+export const importAbfrage = queryOptions({ queryKey: ['import'], queryFn: ({ signal }) => hole<Importuebersicht>('/import', signal) })
+
+const binancePfad = (wallet: string) => `/import/binance/${encodeURIComponent(wallet)}`
+
+/** Fragt öfter nach, solange ein Abruf läuft. */
+export const binanceAbfrage = (wallet: string) =>
+  queryOptions({
+    queryKey: ['import', 'binance', wallet], queryFn: ({ signal }) => hole<Binancelage>(binancePfad(wallet), signal),
+    refetchInterval: (abfrage) => (abfrage.state.data?.lauf?.laeuft ? 700 : false), staleTime: 0,
+  })
+
 // Nach jeder Änderung ist alles neu zu rechnen: Eine andere Zuordnung wirkt auf alles, was danach kam.
 const danachNeu = () => queryClient.invalidateQueries()
 
@@ -102,8 +115,47 @@ export const nimmSchluessel = (pem: string) => sende('PUT', '/sicherung/schluess
 export const sperreZugang = () => sende('DELETE', '/sicherung/zugang').then(danachNeu)
 
 /** Die Dateien für die NAS. Der Zugangsschlüssel darin kommt nur dieses eine Mal. */
-export const legeZugangAn = async (adresse: string) => {
-  const dateien = await (await sende('POST', '/sicherung/zugang', { adresse })).blob()
+export const legeZugangAn = async () => {
+  const dateien = await (await sende('POST', '/sicherung/zugang')).blob()
   void danachNeu()
   return dateien
 }
+
+/** Übernimmt ein Paket mit allen Daten; der Server nimmt es nur, solange es noch keine gibt. */
+export const spieleEin = (paket: File) => {
+  const formular = new FormData()
+  formular.set('paket', paket, paket.name)
+  return sende('POST', '/sicherung/einspielen', formular).then(danachNeu)
+}
+
+export const legeWalletAn = async (name: string, person: string) => {
+  const wallet = await (await sende('POST', '/import/wallets', { name, person })).text()
+  await danachNeu()
+  // Eine einzelne Zeichenkette kommt je nach Anfrage als Text oder als JSON.
+  return wallet.replace(/^"|"$/g, '')
+}
+export const pruefeDateien = async (wallet: string, dateien: readonly File[]) => {
+  const formular = new FormData()
+  formular.set('wallet', wallet)
+  for (const datei of dateien) formular.append('dateien', datei, datei.name)
+  return (await (await sende('POST', '/import/vorschau', formular)).json()) as Importvorschau
+}
+export const speichereImport = async (id: string, zeilen: readonly number[]) => {
+  const ergebnis = (await (await sende('POST', `/import/vorschau/${id}`, { zeilen })).json()) as Importergebnis
+  await danachNeu()
+  return ergebnis
+}
+export const verwirfImport = (id: string) => sende('DELETE', `/import/${id}`).then(danachNeu)
+export const holeKurse = async () => {
+  const fehlen = (await (await sende('POST', '/import/kurse')).json()) as number
+  await danachNeu()
+  return fehlen
+}
+export const ordneEin = (vorgangId: string, einordnung: { einstufung?: Einstufung; gegenwallet?: string }) =>
+  sende('PUT', `/import/einordnung/${encodeURIComponent(vorgangId)}`, einordnung).then(danachNeu)
+
+const binanceNeu = (wallet: string) => () => queryClient.invalidateQueries({ queryKey: ['import', 'binance', wallet] })
+export const merkeBinance = (wallet: string, schluessel: string, geheimnis: string) => sende('PUT', `${binancePfad(wallet)}/schluessel`, { schluessel, geheimnis }).then(binanceNeu(wallet))
+export const entferneBinance = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/schluessel`).then(binanceNeu(wallet))
+export const starteBinance = (wallet: string, ab: string) => sende('POST', `${binancePfad(wallet)}/abruf`, { ab }).then(binanceNeu(wallet))
+export const brichBinanceAb = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/abruf`).then(binanceNeu(wallet))

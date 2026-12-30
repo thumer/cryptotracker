@@ -154,6 +154,22 @@ export interface Klaerpunkt {
   menge: number
   betroffen: number | null
   notiz: string | null
+  /** Nur bei „NichtEingeordnet“. */
+  eingang: boolean | null
+}
+
+export type Einstufung = 'Zahlung' | 'Geschenk' | 'Verloren' | 'Unbekannt' | 'OhneKosten' | 'LaufendeEinkunft' | 'Unbelegt' | 'Ignorieren' | 'Gebuehr'
+
+export interface Einordnung {
+  vorgangId: string
+  tag: string
+  person: string
+  walletname: string
+  symbol: string
+  menge: number
+  eingang: boolean
+  einstufung: Einstufung | null
+  gegenwallet: string | null
 }
 
 export interface Klaerung {
@@ -161,6 +177,7 @@ export interface Klaerung {
   offen: Klaerpunkt[]
   erledigt: Klaerpunkt[]
   fehlendeKurse: string[]
+  eingeordnet: Einordnung[]
 }
 
 export interface Zuordnungsteil {
@@ -351,11 +368,74 @@ export type Sicherungslage = 'NichtEingerichtet' | 'Wartet' | 'Aktuell' | 'Ueber
 export interface Sicherung {
   lage: Sicherungslage
   schluessel: { kennung: string; seit: string } | null
-  /** fehler: warum die NAS gerade nichts abholen kann. */
-  zugang: { adresse: string; port: number; seit: string; fehler: string | null } | null
+  zugang: { seit: string } | null
   /** Die neueste zuerst; lesbar mit dem heutigen Schlüssel. */
   laeufe: { zeit: string; bytes: number; lesbar: boolean }[]
   letzteAenderung: string
-  /** Vorschläge für die Adresse dieses Rechners. */
-  adressen: string[]
+  /** Es gibt noch keine Daten; ein Paket lässt sich einspielen. */
+  leer: boolean
+}
+
+export interface Importwallet {
+  name: string
+  anzeige: string
+  person: string
+  bis: string | null
+  binance: boolean
+}
+
+export interface Importeintrag {
+  id: string
+  zeit: string
+  walletname: string
+  person: string
+  quelle: string
+  dateien: string[]
+  zeilen: number
+  von: string
+  bis: string
+}
+
+export interface Importuebersicht {
+  wallets: Importwallet[]
+  personen: string[]
+  importe: Importeintrag[]
+}
+
+export type Zeilenzustand = 'Neu' | 'Vorhanden' | 'Pruefen' | 'Ausgelassen'
+
+export interface Fund {
+  handel: { vonSymbol: string; vonMenge: number; vonGebuehr: number; nachSymbol: string; nachMenge: number; nachGebuehr: number; fremdSymbol: string | null; fremdGebuehr: number } | null
+  bewegung: { eingang: boolean; symbol: string; menge: number; gebuehr: number; kommentar: string | null; einstufung: Einstufung | null } | null
+}
+
+export interface Vorschauzeile {
+  nr: number
+  zeit: string
+  datei: string
+  zustand: Zeilenzustand
+  grund: string | null
+  fund: Fund
+}
+
+export interface Importvorschau {
+  id: string
+  wallet: string
+  zeilen: Vorschauzeile[]
+  bestand: { symbol: string; vorher: number; nachher: number; lautBoerse: number | null }[]
+  hinweise: string[]
+  sperre: string | null
+}
+
+export interface Importergebnis {
+  id: string
+  gespeichert: number
+  einzuordnen: number
+  kurseFehlen: number
+}
+
+export interface Binancelage {
+  schluesselSeit: string | null
+  ab: string
+  lauf: { wallet: string; schritt: string; fertig: number; gesamt: number; vorschau: Importvorschau | null; fehler: string | null; laeuft: boolean } | null
 }

@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CryptoTracker.Api.Controllers;
 
-public sealed record Zuordnungseingabe(IReadOnlyList<Zuordnung> Teile, bool AltbestandFreigegeben = false, string? Begruendung = null);
+public sealed record Zuordnungseingabe(IReadOnlyList<Zuordnung>? Teile, bool AltbestandFreigegeben = false, string? Begruendung = null);
 
 /// <summary>Welche Coins bei einem Vorgang gegangen sind, der schon geschehen ist.</summary>
 [ApiController]
@@ -20,14 +20,14 @@ public sealed class ZuordnungController(IGrundlagenquelle quelle, TimeProvider u
     {
         var grundlage = quelle.Lade();
         // Gezeigt wird die Wirkung auch vor der Freigabe; gespeichert wird ohne sie nichts.
-        var (teile, fehler) = Zuordnen.Pruefe(grundlage, id, eingabe.Teile, altbestandFreigegeben: true);
+        var (teile, fehler) = Zuordnen.Pruefe(grundlage, id, eingabe.Teile ?? [], altbestandFreigegeben: true);
         return fehler is null ? Zuordnen.Berechne(grundlage, id, teile) : Problem(title: fehler, statusCode: 400);
     }
 
     [HttpPut(Name = "SaveZuordnung")]
     public IActionResult Put(string id, Zuordnungseingabe eingabe)
     {
-        var (eintrag, fehler) = Zuordnen.Entscheide(quelle.Lade(), id, eingabe.Teile, eingabe.AltbestandFreigegeben, eingabe.Begruendung, uhr.GetUtcNow());
+        var (eintrag, fehler) = Zuordnen.Entscheide(quelle.Lade(), id, eingabe.Teile ?? [], eingabe.AltbestandFreigegeben, eingabe.Begruendung, uhr.GetUtcNow());
         if (eintrag is null)
             return Problem(title: fehler, statusCode: 400);
         quelle.Aendere(b => b.Mit(eintrag));

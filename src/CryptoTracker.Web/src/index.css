@@ -168,3 +168,10 @@
     transition: none !important;
   }
 }
+
+/* Für die Wiederherstellungscodes: gedruckt wird nur, was man aufheben soll. */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

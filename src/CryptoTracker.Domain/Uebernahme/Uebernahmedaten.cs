@@ -8,15 +8,16 @@ public sealed record Handelszeile(
     int Id, DateTimeOffset Zeit, string Wallet, string VonSymbol, decimal VonMenge, decimal VonGebuehr,
     string NachSymbol, decimal NachMenge, decimal NachGebuehr, string? FremdSymbol = null, decimal FremdGebuehr = 0m);
 
-/// <summary>Ein- oder Ausgang aus der bisherigen Datenbank; die Menge ist brutto, also samt Gebühr.</summary>
+/// <summary>Ein- oder Ausgang; die Menge ist brutto, also samt Gebühr.</summary>
+/// <param name="Einstufung">Beim Einlesen aus dem Text der Börse erkannt. Eine Entscheidung der Person geht vor.</param>
 public sealed record Transaktionszeile(
     int Id, DateTimeOffset Zeit, string Wallet, bool Eingang, string Symbol, decimal Menge, decimal Gebuehr,
-    string? TransactionId = null, int? GegenId = null, string? Kommentar = null)
+    string? TransactionId = null, int? GegenId = null, string? Kommentar = null, Einstufung? Einstufung = null)
 {
     public decimal Netto => Menge - Gebuehr;
 }
 
-public enum Einstufung { Zahlung, Geschenk, Verloren, Unbekannt, OhneKosten, LaufendeEinkunft, Unbelegt, Ignorieren }
+public enum Einstufung { Zahlung, Geschenk, Verloren, Unbekannt, OhneKosten, LaufendeEinkunft, Unbelegt, Ignorieren, Gebuehr }
 
 /// <summary>Ein Abgang und ein Zugang, mit denen die Börse einen Coin ersetzt hat.</summary>
 /// <param name="GleicherCoin">Nur umbenannt oder umgestellt: Datum, Topf und Kosten bleiben. Sonst ist es ein Tausch.</param>

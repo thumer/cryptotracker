@@ -1,16 +1,22 @@
 using CryptoTracker.Application;
+using CryptoTracker.Application.Import;
 using CryptoTracker.Domain;
 using CryptoTracker.Domain.Uebernahme;
 
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>Zwei erfundene Personen mit erfundenen Käufen, zum Ausprobieren und für Bilder.</summary>
-public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle
+public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle, IImportablage, ITageskurse, IBinancezugaenge
 {
-    private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_boerse", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger";
+    private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_binance", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger";
 
     private readonly Lock _sperre = new();
-    private Grundlage _grundlage = Erstelle(Zuordnungsbuch.Leer);
+    private readonly Dictionary<string, decimal?> _kurse = new() { [Grundlage.Kursschluessel("USDC", new DateOnly(2025, 2, 3))] = 0.97m };
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Binancezugang> _zugaenge = new();
+    private Importbuch _importe = Application.Import.Importbuch.Leer;
+    private Grundlage _grundlage;
+
+    public Beispieldaten() => _grundlage = Erstelle(Zuordnungsbuch.Leer, _importe);
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _nachweise = new();
 
@@ -28,6 +34,10 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
 
     public DateTimeOffset LetzteAenderung() => _geaendert;
 
+    public bool Leer => false;
+
+    public void SpieleEin(IReadOnlyList<Abzugsdatei> dateien) => throw new Sicherungsfehler("Hier sind schon Daten. Eingespielt wird nur, solange noch nichts da ist.");
+
     public Sicherungseinstellung Einstellung() => _sicherung;
 
     public void Aendere(Func<Sicherungseinstellung, Sicherungseinstellung> aenderung)
@@ -40,14 +50,62 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
     public void Aendere(Func<Zuordnungsbuch, Zuordnungsbuch> aenderung)
     {
         lock (_sperre)
-            (_grundlage, _geaendert) = (Erstelle(aenderung(_grundlage.Buch)), DateTimeOffset.UtcNow);
+            (_grundlage, _geaendert) = (Erstelle(aenderung(_grundlage.Buch), _importe), DateTimeOffset.UtcNow);
+    }
+
+    public Importbuch Importbuch() => _importe;
+
+    public Daten Zeilen() => _importe.Ergaenze(Grunddaten().Daten);
+
+    public Grundlage Probe(Importbuch buch)
+    {
+        lock (_sperre)
+            return Erstelle(_grundlage.Buch, buch);
+    }
+
+    public void Aendere(Func<Importbuch, Importbuch> aenderung, IReadOnlyList<Abzugsdatei>? originale = null)
+    {
+        lock (_sperre)
+        {
+            _importe = aenderung(_importe);
+            (_grundlage, _geaendert) = (Erstelle(_grundlage.Buch, _importe), DateTimeOffset.UtcNow);
+        }
+    }
+
+    public void MerkeKurse(IReadOnlyDictionary<string, decimal?> kurse)
+    {
+        lock (_sperre)
+        {
+            foreach (var (schluessel, kurs) in kurse)
+                _kurse[schluessel] = kurs;
+            _grundlage = Erstelle(_grundlage.Buch, _importe);
+        }
+    }
+
+    public async Task<decimal?> TageskursAsync(string symbol, DateOnly tag, CancellationToken abbruch = default) => (await LadeAsync(abbruch)).Fuer(symbol);
+
+    public Binancezugang? Zugang(string wallet) => _zugaenge.GetValueOrDefault(wallet);
+
+    public void Merke(string wallet, Binancezugang? zugang)
+    {
+        if (zugang is null)
+            _zugaenge.TryRemove(wallet, out _);
+        else
+            _zugaenge[wallet] = zugang;
     }
 
     public Task<Kursliste> LadeAsync(CancellationToken abbruch) => Task.FromResult(new Kursliste(
         new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero),
         new Dictionary<string, decimal> { ["BTC"] = 45000m, ["ETH"] = 1500m, ["ADA"] = 0.12m, ["SOL"] = 60m, ["USDC"] = 0.94m }));
 
-    private static Grundlage Erstelle(Zuordnungsbuch buch)
+    private Grundlage Erstelle(Zuordnungsbuch buch, Importbuch importe)
+    {
+        var (daten, entscheidungen) = Grunddaten();
+        var alle = importe.Ergaenze(daten);
+        return Grundlage.Berechne(importe.Ergaenze(entscheidungen), alle.Handel, alle.Transaktionen, _kurse, buch, beispiel: true);
+    }
+
+    private static (Daten Daten, Entscheidungen Entscheidungen) Grunddaten()
     {
         var id = 0;
         var handel = new List<Handelszeile>();
@@ -99,12 +157,11 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
             ],
             Walletnamen = new Dictionary<string, string>
             {
-                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Börse", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger"
+                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Binance", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger"
             },
             Regeln = [new Kommentarregel("Zahlung", false, Einstufung.Zahlung), new Kommentarregel("Staking", true, Einstufung.OhneKosten)],
             OffenePunkte = [new OffenerPunkt("Kontoauszug 2025 fehlt", "Der Auszug der Börse reicht nur bis Ende 2024.")]
         };
-        var kurse = new Dictionary<string, decimal?> { [Grundlage.Kursschluessel("USDC", new DateOnly(2025, 2, 3))] = 0.97m };
-        return Grundlage.Berechne(entscheidungen, handel, transaktionen, kurse, buch, beispiel: true);
+        return (new Daten(handel, transaktionen), entscheidungen);
     }
 }

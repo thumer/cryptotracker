@@ -1,12 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- Schnittstelle der neuen Oberfläche. Läuft nur auf diesem Rechner. -->
+  <!-- Schnittstelle und Auslieferung der neuen Oberfläche. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" Version="1.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="CryptoTracker.Tests" />
+    <InternalsVisibleTo Include="CryptoTracker.Anmeldung.Tests" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\CryptoTracker.Infrastructure\CryptoTracker.Infrastructure.csproj" />

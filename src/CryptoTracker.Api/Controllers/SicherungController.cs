@@ -1,27 +1,28 @@
+using CryptoTracker.Api.Auth;
 using CryptoTracker.Api.Sicherung;
 using CryptoTracker.Application;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace CryptoTracker.Api.Controllers;
 
 public sealed record Schluesseleingabe(string? Pem);
-public sealed record Zugangseingabe(string? Adresse);
 
 public sealed record Schluesselzeile(string Kennung, DateTimeOffset Seit);
-/// <param name="Fehler">Warum die NAS gerade nichts abholen kann.</param>
-public sealed record Zugangszeile(string Adresse, int Port, DateTimeOffset Seit, string? Fehler);
+public sealed record Zugangszeile(DateTimeOffset Seit);
 public sealed record Laufzeile(DateTimeOffset Zeit, long Bytes, bool Lesbar);
 
 /// <param name="Laeufe">Die letzten Sicherungen, die neueste zuerst.</param>
-/// <param name="Adressen">Vorschläge für die Adresse dieses Rechners.</param>
+/// <param name="Leer">Es gibt noch keine Daten; ein Paket lässt sich einspielen.</param>
 public sealed record Sicherungsantwort(
-    Sicherungslage Lage, Schluesselzeile? Schluessel, Zugangszeile? Zugang, IReadOnlyList<Laufzeile> Laeufe, DateTimeOffset LetzteAenderung, IReadOnlyList<string> Adressen);
+    Sicherungslage Lage, Schluesselzeile? Schluessel, Zugangszeile? Zugang, IReadOnlyList<Laufzeile> Laeufe, DateTimeOffset LetzteAenderung, bool Leer);
 
-/// <summary>Einrichten der Sicherung auf die NAS. Abgeholt wird nicht hier, sondern beim <see cref="Abholdienst"/>.</summary>
-[ApiController]
+/// <summary>Einrichten der Sicherung auf die NAS. Abgeholt wird nicht hier, sondern beim <see cref="AbholController"/>.</summary>
 [Route("api/sicherung")]
-public sealed class SicherungController(Sicherungsdienst sicherung, Abholdienst abholdienst) : ControllerBase
+public sealed class SicherungController(Sicherungsdienst sicherung, IOptions<AppOptions> optionen) : AdminApiController
 {
+    private const int HoechstensBytes = 50 * 1024 * 1024;
+
     [HttpGet(Name = "GetSicherung")]
     public Sicherungsantwort Get()
     {
@@ -29,31 +30,41 @@ public sealed class SicherungController(Sicherungsdienst sicherung, Abholdienst 
         return new Sicherungsantwort(
             sicherung.Lage,
             e.Schluessel is { } s ? new Schluesselzeile(s.Kennung, s.Seit) : null,
-            e.Zugang is { } z ? new Zugangszeile(z.Adresse, abholdienst.Port, z.Seit, abholdienst.Fehler) : null,
+            e.Zugang is { } z ? new Zugangszeile(z.Seit) : null,
             e.Laeufe.Reverse().Select(l => new Laufzeile(l.Zeit, l.Bytes, l.Kennung == e.Schluessel?.Kennung)).ToList(),
-            sicherung.LetzteAenderung, Sicherungsdienst.Adressen());
+            sicherung.LetzteAenderung, sicherung.Leer);
     }
 
     [HttpPut("schluessel", Name = "SetSicherungsschluessel")]
-    public IActionResult Schluessel(Schluesseleingabe eingabe)
-        => sicherung.NimmSchluessel(eingabe.Pem) is { } fehler ? Problem(title: fehler, statusCode: 400) : NoContent();
+    public IActionResult Schluessel(Schluesseleingabe eingabe) => Antwort(sicherung.NimmSchluessel(eingabe.Pem));
 
     /// <summary>Die Dateien für die NAS. Der Zugangsschlüssel darin wird nur dieses eine Mal herausgegeben.</summary>
     [HttpPost("zugang", Name = "CreateSicherungszugang")]
-    public async Task<IActionResult> LegeAn(Zugangseingabe eingabe)
+    public IActionResult LegeAn()
     {
-        var (dateien, fehler) = sicherung.LegeZugangAn(eingabe.Adresse, abholdienst.Port);
-        if (dateien is null)
-            return Problem(title: fehler, statusCode: 400);
-        await abholdienst.StarteNeu();
-        return File(dateien, "application/zip", "cryptotracker-nas.zip");
+        var (dateien, fehler) = sicherung.LegeZugangAn(HttpContext.PublicBaseUrl(optionen.Value));
+        return dateien is null ? Antwort(fehler) : File(dateien, "application/zip", "cryptotracker-nas.zip");
     }
 
     [HttpDelete("zugang", Name = "DeleteSicherungszugang")]
-    public async Task<IActionResult> Sperre()
+    public IActionResult Sperre()
     {
         sicherung.SperreZugang();
-        await abholdienst.StarteNeu();
         return NoContent();
     }
+
+    /// <summary>Spielt ein Paket ein, das das Werkzeug „CryptoTracker.Sicherung“ geschrieben hat. Geht nur, solange es noch keine Daten gibt.</summary>
+    [HttpPost("einspielen", Name = "RestoreSicherung")]
+    [RequestSizeLimit(HoechstensBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = HoechstensBytes)]
+    public async Task<IActionResult> SpieleEin(IFormFile? paket, CancellationToken abbruch)
+    {
+        if (paket is null)
+            return Antwort("Bitte die Datei auswählen, die das Werkzeug geschrieben hat.");
+        using var strom = new MemoryStream();
+        await paket.CopyToAsync(strom, abbruch);
+        return Antwort(sicherung.SpieleEin(strom.ToArray()));
+    }
+
+    private IActionResult Antwort(string? fehler) => fehler is null ? NoContent() : Problem(title: fehler, statusCode: 400);
 }

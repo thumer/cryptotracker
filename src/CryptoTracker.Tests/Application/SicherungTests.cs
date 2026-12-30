@@ -77,7 +77,7 @@ public class SicherungTests
     private static Sicherungslauf Lauf(int vorStunden, string kennung) => new(Jetzt.AddHours(-vorStunden), "s", Jetzt.AddHours(-vorStunden), 1, kennung);
 
     private static Sicherungseinstellung Eingerichtet(Sicherungslauf lauf)
-        => new(new("pem", "k", Jetzt.AddHours(-100)), new("pc", "x", "y", Jetzt.AddHours(-100)), [lauf]);
+        => new(new("pem", "k", Jetzt.AddHours(-100)), new("x", Jetzt.AddHours(-100)), [lauf]);
 
     [Fact]
     public void Abzug_EnthaeltAllesAusserDemZugangUndUnfertigem()
@@ -162,6 +162,23 @@ public class SicherungTests
         w.Gleich.Should().BeFalse();
         w.FehlendeNachweise.Should().ContainSingle().Which.Should().EndWith(".pdf");
         w.Abweichend.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Pruefe_NimmtNurEinPaketAusDemWiederDasselbeHerauskommt()
+    {
+        using var o = new Testordner();
+        var abzug = o.Quelle.Abzug();
+        byte[] Mit(params Abzugsdatei[] dazu) => Sicherungspaket.Packe(abzug with { Dateien = [.. abzug.Dateien, .. dazu] }, Jetzt, "test");
+
+        Wiederherstellung.Pruefe(Mit()).Should().BeEquivalentTo(abzug.Dateien);
+        foreach (var name in new[] { "../x.txt", "a/b/c.txt", ".versteckt", "binance.json", "sicherung.json", "C:x", "DATEN.json" })
+            FluentActions.Invoking(() => Wiederherstellung.Pruefe(Mit(new Abzugsdatei(name, [1])))).Should().Throw<Sicherungsfehler>(name).WithMessage("*Dateinamen*");
+        FluentActions.Invoking(() => Wiederherstellung.Pruefe(Sicherungspaket.Packe(abzug with { Grundlage = new Beispieldaten().Lade() }, Jetzt, "test")))
+            .Should().Throw<Sicherungsfehler>().WithMessage("*etwas anderes*");
+        FluentActions.Invoking(() => Wiederherstellung.Pruefe(Sicherungspaket.Packe(abzug with { Dateien = abzug.Dateien.Where(d => d.Name != "daten.json").ToList() }, Jetzt, "test")))
+            .Should().Throw<Sicherungsfehler>().WithMessage("*fehlen*");
+        FluentActions.Invoking(() => Wiederherstellung.Pruefe([1, 2, 3])).Should().Throw<Sicherungsfehler>();
     }
 
     /// <summary>Ein Datenordner mit einem festgeschriebenen Jahr und daneben ein Ordner, wie ihn das Abholprogramm führt.</summary>

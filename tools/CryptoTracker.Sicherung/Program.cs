@@ -3,6 +3,7 @@ using CryptoTracker.Infrastructure;
 
 // pruefen <Sicherungen>                                          zeigt jede Sicherung und ob sie vollständig und unverändert ist
 // wiederherstellen <Sicherungen> <Schlüssel> <Ordner> [<Name>]   spielt die neueste oder die genannte in einen neuen Ordner zurück
+// packen <Datenordner> <Datei.zip>                               packt einen Ordner zum Einspielen in eine leere Anwendung; die Datei ist NICHT verschlüsselt
 Console.OutputEncoding = Encoding.UTF8;
 static string Zeit(DateTimeOffset zeit) => zeit.ToLocalTime().ToString("dd.MM.yyyy, HH:mm");
 
@@ -27,8 +28,20 @@ try
                 Console.WriteLine($"  Fehlt oder verändert: {n}");
             return w.Gleich ? 0 : 1;
 
+        case ["packen", var quelle, var paket]:
+            if (File.Exists(paket))
+                throw new Sicherungsfehler("Diese Datei gibt es schon.");
+            var daten = new LokalerOrdner(quelle);
+            if (!daten.Vorhanden)
+                throw new Sicherungsfehler("Im Datenordner fehlen daten.json oder entscheidungen.json.");
+            var inhalt = Sicherungspaket.Packe(daten.Abzug(), DateTimeOffset.UtcNow, "Werkzeug");
+            var anzahl = Wiederherstellung.Pruefe(inhalt).Count;
+            File.WriteAllBytes(paket, inhalt);
+            Console.WriteLine($"Gepackt und nachgerechnet: {anzahl} Dateien, {inhalt.Length:N0} Bytes. Die Datei ist nicht verschlüsselt; nach dem Einspielen bitte löschen.");
+            return 0;
+
         default:
-            Console.Error.WriteLine("Aufruf: pruefen <Sicherungen>\n        wiederherstellen <Sicherungen> <Schlüsseldatei> <neuer Ordner> [<Name der Sicherung>]");
+            Console.Error.WriteLine("Aufruf: pruefen <Sicherungen>\n        wiederherstellen <Sicherungen> <Schlüsseldatei> <neuer Ordner> [<Name der Sicherung>]\n        packen <Datenordner> <Datei.zip>");
             return 2;
     }
 }

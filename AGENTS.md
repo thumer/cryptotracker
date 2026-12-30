@@ -6,7 +6,8 @@
 - `src/CryptoTracker.Domain`, `.Application`, `.Infrastructure`, `.Api` und `.Web` (React) sind der Neubau; Aufbau und Start stehen in `docs/KONZEPT.md`. Echte Daten liegen nur in `.lokal/` und kommen nie ins Repository, auch nicht in Tests oder Bilder.
 - `src/CryptoTracker.Client` ist die Blazor WebAssembly UI (Seiten unter `Pages/`, gemeinsame UI unter `Shared/`, statische Assets in `wwwroot/`).
 - `src/CryptoTracker.Tests` enthält xUnit-Tests (Importer-Tests liegen in `Importers/`).
-- `infra/` beinhaltet Azure-Deployment (Bicep-Templates).
+- `src/CryptoTracker.Anmeldung.Tests` prüft Anmeldung, Zugriff, Datenbank und Sicherung gegen eine echte Datenbank: LocalDB oder die Verbindung in `CT_TEST_SQL`.
+- `infra/` und `.github/workflows` gehören zum Neubau; **jeder Merge auf `main` rollt aus** (`docs/AUSROLLEN.md`). Schemaänderungen nur über Migrationen in `CryptoTracker.Infrastructure`, angewendet vom `CryptoTracker.DbMigrator`.
 - `src/TestApp` ist eine lokale Sandbox; Experimente bitte dort isolieren.
 
 ## Build-, Test- und Dev-Kommandos
