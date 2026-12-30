@@ -6,7 +6,7 @@ Aufbau wie in der Buchhaltung: Azure App Service (Linux) im gemeinsamen Plan, Az
 - **Jeder Merge auf `main` rollt aus** (`deploy-app.yml`): bauen, testen, bei Änderungen unter `infra/` zuerst die Infrastruktur, dann die Datenbank über `CryptoTracker.DbMigrator`, dann die Anwendung. Reine Dokumentation löst nichts aus.
 - Jeder Pull Request wird gebaut und getestet (`pr-build.yml`), auch gegen einen echten SQL Server.
 - Migrationen müssen zur laufenden Version passen: zuerst erweitern, erst später entfernen.
-- Dieses Repository ist öffentlich. Abonnement, Mandant, Identität und E-Mail-Adresse stehen nur in GitHub-Variablen.
+- Dieses Repository ist öffentlich. Auch die Protokolle der Workflows kann jeder lesen. Abonnement, Mandant, Identität und E-Mail-Adresse stehen deshalb als Geheimnisse in der GitHub-Umgebung; GitHub schwärzt sie im Protokoll.
 
 ## Einmal einrichten
 
@@ -27,7 +27,7 @@ Alles in PowerShell, angemeldet mit `az login` und `gh auth login`. Die Namen in
    az identity federated-credential create --resource-group $rg --identity-name $name --name github-production --issuer https://token.actions.githubusercontent.com --subject 'repo:thumer/cryptotracker:environment:production' --audiences api://AzureADTokenExchange
    ```
 
-2. **GitHub-Umgebung `production`**, nur für den Zweig `main`, mit diesen Variablen: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RESOURCE_GROUP`, `DEPLOYER_NAME`, `DEPLOYER_PRINCIPAL_ID`, `INITIAL_ADMIN_EMAIL`. `CUSTOM_DOMAIN` kommt erst nach Schritt 4.
+2. **GitHub-Umgebung `production`**, nur für den Zweig `main`, mit den Geheimnissen `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `DEPLOYER_PRINCIPAL_ID`, `INITIAL_ADMIN_EMAIL` und den Variablen `AZURE_RESOURCE_GROUP`, `DEPLOYER_NAME`. Die Variable `CUSTOM_DOMAIN` kommt erst nach Schritt 4.
 
 3. **Pull Request auf `main` übernehmen.** Der Workflow legt alles an. Danach läuft die Anwendung unter `https://humer-cryptotracker.azurewebsites.net`.
 

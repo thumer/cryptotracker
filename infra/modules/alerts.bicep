@@ -7,7 +7,7 @@ param tags object
 @description('Resource ID of the App Service the alerts watch.')
 param appId string
 
-@description('Who is told. Personal data: supplied by the workflow from a repository variable.')
+@description('Who is told. Personal data: supplied by the workflow from a GitHub secret.')
 param alertEmail string
 
 resource notify 'Microsoft.Insights/actionGroups@2023-01-01' = {

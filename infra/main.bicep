@@ -28,7 +28,7 @@ param deployerPrincipalId string
 @description('Display name of the deployer identity.')
 param deployerName string
 
-@description('E-mail address of the first administrator. Personal data: supplied by the workflow from a repository variable, never written into this repository.')
+@description('E-mail address of the first administrator. Personal data: supplied by the workflow from a GitHub secret, never written into this repository.')
 param initialAdminEmail string = ''
 
 @description('Own domain of the application. Set it only once the domain is bound (docs/AUSROLLEN.md); empty: <name>.azurewebsites.net.')
