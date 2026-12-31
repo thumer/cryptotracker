@@ -174,7 +174,7 @@ dotnet run --project src/CryptoTracker.Api --launch-profile datenbank
 `datenbank` läuft auf Port 5392 (E-Mails stehen im Protokoll), `beispiel` auf 5391 mit erfundenen Daten, `lokal` auf 5390 mit dem Ordner `.lokal`; nur aus `beispiel` dürfen Bilder in dieses Repository. `starten.cmd` baut den aktuellen Stand und öffnet ihn mit dem Ordner `.lokal`.
 
 - `Application` bereitet das Ergebnis des Fachkerns für die Seiten auf, `Infrastructure` liest Dateien und Kurse, `Api` liefert beides aus. Die Oberfläche rechnet keine Beträge.
-- Aktuelle Kurse kommen immer für alle Coins auf einmal, damit niemand erfährt, welche im Bestand sind.
+- Aktuelle Kurse kommen immer für alle Coins auf einmal, damit niemand erfährt, welche im Bestand sind. Was Binance nicht handelt, ergänzt eine feste Liste von CoinGecko (`ErgaenzteKurse`); auch sie wird immer ganz abgefragt. Für Steuerbeträge zählen diese Kurse nicht.
 - **Flussbild:** Jeder Faden sind dieselben Coins vom ersten Kauf bis zum Ziel, so breit wie die eingesetzten Euro und in der Farbe des Coins, in dem sie gerade stecken. Stehen mehr als sechs Kästen übereinander, werden gleichartige je Tag, je Monat und zuletzt ganz zusammengefasst. Wege unter einem halben Prozent sind ausgeblendet und lassen sich einblenden.
 - **Zu klären** nennt nur, woran heute mindestens 5 € hängen. Der Rest steht zugeklappt darunter.
 - **Offene Wege** (`OffeneWege`) sind die Stellen, an denen der Weg von Coins abreißt: Etwas liegt in einem Wallet, von dem es keine Liste gibt, oder es ging mehr weg, als da war. Die Person verbindet mit einem Wallet, sagt, dass es weg ist, oder bestätigt, dass es noch dort liegt. Von selbst geschieht nichts.

@@ -6,7 +6,7 @@ import { bestandAbfrage, merkePlan, planAbfrage, verwerfePlan, vormerkungenAbfra
 import type { Bestand, Plan, Planauftrag, Platz, Vormerkungsansicht } from '../api/typen.ts'
 import { Auswahl as Auswahlfeld, CoinName, eingabefeld, Fehler, Hinweis, Karte, Knopf, knopfAussehen, Laedt, TopfMarke, Zahlenfeld } from '../ui/Bausteine.tsx'
 import { cx } from '../ui/cx.ts'
-import { datum, euro, menge } from '../ui/format.ts'
+import { datum, euro, kursEuro, kursZahl, menge } from '../ui/format.ts'
 import { useVerzoegert } from '../ui/verzoegert.ts'
 import { ausPosten, offen, teile, type Auswahl } from '../zuordnen/auswahl.ts'
 import { PostenAuswahl } from '../zuordnen/PostenAuswahl.tsx'
@@ -125,7 +125,7 @@ function Rechnung({ ort }: { ort: Ort }) {
           <div>
             <label className="grid gap-1.5 font-medium">
               Kurs je {symbol}
-              <Zahlenfeld wert={kurs} onWert={setKurs} einheit="€" format={(k) => menge(Number(k.toPrecision(8)))} placeholder="0" />
+              <Zahlenfeld wert={kurs} onWert={setKurs} einheit="€" format={kursZahl} placeholder="0" />
             </label>
             {ort.kurs !== null && kurs !== ort.kurs ? (
               <Knopf art="leise" groesse="klein" className="mt-1.5" onClick={() => setKurs(ort.kurs)}>Kurs von heute nehmen</Knopf>
@@ -240,7 +240,7 @@ function Eintrag({ ansicht: { vormerkung: v, person, walletname, tag, passenderV
     <Karte className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4 sm:px-5">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-2 font-medium tabular-nums">
-          {menge(v.menge)} <CoinName symbol={v.symbol} /> zu {euro(v.kurs)} {v.altbestandFreigegeben ? <TopfMarke topf="Altbestand" /> : null}
+          {menge(v.menge)} <CoinName symbol={v.symbol} /> zu {kursEuro(v.kurs)} {v.altbestandFreigegeben ? <TopfMarke topf="Altbestand" /> : null}
         </p>
         <p className="text-sm text-ink-muted">Geplant am {datum(tag)}, {person}: {walletname}{v.notiz ? `. „${v.notiz}“` : null}</p>
         <p className="text-sm text-ink-muted tabular-nums">Erlös {euro(v.erloes)}, Steuer {v.steuer === null ? 'offen' : euro(v.steuer)}</p>

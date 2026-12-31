@@ -16,6 +16,10 @@ export const menge = (wert: number) => minus(genau.format(wert))
 /** So viele Stellen, wie man zum Wiedererkennen braucht. */
 export const mengeKurz = (wert: number) => minus((Math.abs(wert) >= 100 ? kurzGross : kurzKlein).format(wert))
 
+/** Ein Kurs ist oft viel kleiner als ein Cent; dann zählen die ersten Stellen, die nicht null sind. */
+export const kursZahl = (wert: number) => (Math.abs(wert) < 0.0001 ? mengeKurz(wert) : menge(Number(wert.toPrecision(8))))
+export const kursEuro = (wert: number) => (wert !== 0 && Math.abs(wert) < 0.01 ? `${kursZahl(wert)} €` : euro(wert))
+
 /** "2026-11-29" → "29.11.2026", ohne Umweg über eine Zeitzone. */
 export function datum(tag: string): string {
   const [jahr, monat, t] = tag.slice(0, 10).split('-')
