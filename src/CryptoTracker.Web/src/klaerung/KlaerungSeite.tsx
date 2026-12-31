@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, CircleCheck, StickyNote } from 'lucide-react'
 import { useState } from 'react'
-import { holeKurse, importAbfrage, klaerungAbfrage, ordneEin } from '../api/abfragen.ts'
+import { holeKurse, importAbfrage, klaerungAbfrage, ordneEin, setzeFrage } from '../api/abfragen.ts'
 import type { Einordnung, KlaerungArt, Klaerpunkt } from '../api/typen.ts'
 import { Auswahl, CoinName, Fehler, Karte, Knopf, Laedt } from '../ui/Bausteine.tsx'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
@@ -23,7 +23,7 @@ export function KlaerungSeite() {
   const abfrage = useQuery(klaerungAbfrage)
   if (abfrage.isPending) return <Laedt />
   if (abfrage.isError) return <Fehler fehler={abfrage.error} />
-  const { notizen, offen, erledigt, fehlendeKurse, eingeordnet, offeneWege } = abfrage.data
+  const { notizen, offen, erledigt, fehlendeKurse, eingeordnet, offeneWege, erledigteNotizen } = abfrage.data
   const nichts = notizen.length + offen.length + offeneWege.length + fehlendeKurse.length === 0
 
   return (
@@ -39,15 +39,7 @@ export function KlaerungSeite() {
       {notizen.length > 0 ? (
         <section className="grid gap-3">
           <h2>Offene Fragen</h2>
-          {notizen.map((n) => (
-            <Karte key={n.titel} className="flex gap-3 p-4 sm:p-5">
-              <StickyNote aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning" />
-              <div>
-                <h3>{n.titel}</h3>
-                <p className="text-ink-muted">{n.text}</p>
-              </div>
-            </Karte>
-          ))}
+          {notizen.map((n) => <Frage key={n.titel} {...n} />)}
         </section>
       ) : null}
 
@@ -80,7 +72,37 @@ export function KlaerungSeite() {
       ) : null}
 
       {eingeordnet.length > 0 ? <Eingeordnet liste={eingeordnet} /> : null}
+
+      {erledigteNotizen.length > 0 ? (
+        <details className="group">
+          <summary className="flex min-h-11 w-fit items-center gap-1.5 rounded-control font-medium text-ink-muted hover:text-ink">
+            <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
+            {anzahl(erledigteNotizen.length, 'erledigte Frage', 'erledigte Fragen')}
+          </summary>
+          <div className="mt-3 grid gap-3">
+            {erledigteNotizen.map((n) => <Frage key={n.titel} {...n} erledigt />)}
+          </div>
+        </details>
+      ) : null}
     </div>
+  )
+}
+
+function Frage({ titel, text, erledigt = false }: { titel: string; text: string; erledigt?: boolean }) {
+  const setzen = useMutation({ mutationFn: () => setzeFrage(titel, !erledigt) })
+  const Zeichen = erledigt ? CircleCheck : StickyNote
+  return (
+    <Karte className="flex flex-wrap items-start gap-3 p-4 sm:flex-nowrap sm:p-5">
+      <Zeichen aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${erledigt ? 'text-accent' : 'text-warning'}`} />
+      <div className="min-w-0 flex-1">
+        <h3>{titel}</h3>
+        <p className="text-ink-muted">{text}</p>
+        {setzen.isError ? <Fehler fehler={setzen.error} /> : null}
+      </div>
+      <Knopf art="leise" groesse="klein" disabled={setzen.isPending} onClick={() => setzen.mutate()} aria-label={`${erledigt ? 'Wieder öffnen' : 'Erledigt'}: ${titel}`}>
+        {erledigt ? 'Wieder öffnen' : 'Erledigt'}
+      </Knopf>
+    </Karte>
   )
 }
 
@@ -92,7 +114,7 @@ function FehlendeKurse({ kurse }: { kurse: string[] }) {
       <p className="text-ink-muted">{kurse.join(', ')}</p>
       <Knopf onClick={() => holen.mutate()} disabled={holen.isPending}>{holen.isPending ? 'Wird geholt …' : 'Kurse holen'}</Knopf>
       {holen.isError ? <Fehler fehler={holen.error} /> : null}
-      {holen.isSuccess && holen.data > 0 ? <p role="status">{anzahl(holen.data, 'Kurs war', 'Kurse waren')} bei Binance nicht zu bekommen.</p> : null}
+      {holen.isSuccess && holen.data > 0 ? <p role="status">{anzahl(holen.data, 'Kurs war', 'Kurse waren')} nicht zu bekommen.</p> : null}
     </section>
   )
 }

@@ -80,12 +80,12 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
         var nach = h.NachMenge - h.NachGebuehr;
         if (h.VonSymbol == Euro)
             // Die Menge in Euro ist der tatsächlich bezahlte Betrag; die Gebühr der Börse steckt schon im Unterschied.
-            yield return new Kauf(id, h.Zeit, h.Wallet, h.NachSymbol, nach, h.VonMenge);
+            yield return new Kauf(id, h.Zeit, h.Wallet, h.NachSymbol, nach, h.VonMenge) { Notiz = h.Notiz };
         else if (h.NachSymbol == Euro)
-            yield return new Verkauf(id, h.Zeit, h.Wallet, h.VonSymbol, von, nach);
+            yield return new Verkauf(id, h.Zeit, h.Wallet, h.VonSymbol, von, nach) { Notiz = h.Notiz };
         else
             yield return new Tausch(id, h.Zeit, h.Wallet, h.VonSymbol, von, h.NachSymbol, nach,
-                Marktwert(h.Zeit, h.VonSymbol, von, h.NachSymbol, nach));
+                Marktwert(h.Zeit, h.VonSymbol, von, h.NachSymbol, nach)) { Notiz = h.Notiz };
 
         if (h.FremdGebuehr > 0m && !string.IsNullOrEmpty(h.FremdSymbol))
             yield return new Abgang($"{id}:g", h.Zeit, h.Wallet, h.FremdSymbol, h.FremdGebuehr, AbgangArt.Gebuehr);
@@ -145,14 +145,11 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
                 .FirstOrDefault(r => r.Eingang == t.Eingang && t.Kommentar?.StartsWith(r.Beginn, StringComparison.OrdinalIgnoreCase) == true)?.Einstufung
               ?? t.Einstufung;
 
-    /// <summary>Vor dem Stichtag entsteht beim Tausch Altbestand; dafür ist kein Kurs nötig.</summary>
+    /// <summary>Auch vor dem Stichtag nötig: Bis Februar 2022 war jeder Tausch ein Verkauf, innerhalb eines Jahres mit Spekulationsgewinn.</summary>
     private decimal? Marktwert(DateTimeOffset zeit, string von, decimal vonMenge, string nach, decimal nachMenge)
     {
-        var tag = Steuerregeln.Tag(zeit);
-        if (tag < Steuerregeln.ErsterTagNeubestand)
-            return null;
         var (symbol, menge) = Rang(nach) <= Rang(von) ? (nach, nachMenge) : (von, vonMenge);
-        return kurs(symbol, tag) * menge;
+        return kurs(symbol, Steuerregeln.Tag(zeit)) * menge;
     }
 
     private static int Rang(string symbol) => Array.IndexOf(Bewertbar, symbol) is var i and >= 0 ? i : int.MaxValue;

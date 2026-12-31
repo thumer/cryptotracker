@@ -188,7 +188,10 @@ dotnet run --project src/CryptoTracker.Api --launch-profile datenbank
 - **Ein nur genanntes Wallet** auf der anderen Seite einer Überweisung lässt sich ändern, und was als verloren galt, doch noch mit einem eigenen Wallet verbinden. Was durch zwei Listen belegt ist, bleibt.
 - **Zurücknehmen** lässt sich jeder Import als Ganzes. Beides, Einlesen und Zurücknehmen, wird abgelehnt, wenn es ein festgeschriebenes Jahr ändern würde.
 - Zugänge ordnet nur ein eindeutiger Text der Börse von selbst ein (Staking, Airdrop, Zinsen). Alles andere kommt nach „Zu klären“.
-- Nach außen gehen beim Nachholen von Tageskursen nur Coin und Datum.
+- Nach außen gehen beim Nachholen von Tageskursen nur Coin und Datum. Vor 2020 hat Binance keinen Eurokurs; dann kommt der Dollarkurs dazu, den die Europäische Zentralbank für diesen Tag (oder den letzten Werktag davor) nennt.
+- **Kurse braucht auch ein Tausch vor März 2021:** Er war ein Verkauf und innerhalb eines Jahres ein Spekulationsgeschäft.
+- **Berichtigen** lässt sich die abgegebene Menge eines Tauschs oder Verkaufs, wenn die Liste mehr nennt, als da war (`PUT /api/import/berichtigung/{vorgangId}`). Die Zeile selbst bleibt unverändert; am Vorgang steht, was in der Liste stand und warum es anders zählt. Ohne Menge gilt wieder die Liste.
+- **Notierte Fragen** unter „Zu klären“ lassen sich abhaken und wieder öffnen.
 
 Besonderheiten beim direkten Abruf: bitcoin.de gibt Bewegungen nur für begrenzte Zeit zurück und die von heute meist erst morgen; reicht der Abruf nicht so weit wie gewünscht, sagt es die Vorschau. Bei Bitpanda gibt es nur einen Schlüssel, er gilt höchstens ein Jahr. Aktien und Metalle von Bitpanda werden ausgelassen. Beide Anbindungen sind nach der Beschreibung der Börsen gebaut und noch nicht mit einem echten Konto geprüft.
 
@@ -241,7 +244,7 @@ Die Netzwerkgebühr eines Transfers wird zuletzt entnommen: Geht Altbestand in e
 | 6 Sicherung | Verschlüsselter Abzug, Abholen durch die NAS, Probe der Wiederherstellung |
 | 7 Buchhaltung | Schnittstelle für das Jahresergebnis, sobald dort die E 1 entsteht |
 
-Fertig sind die Pakete 1 bis 6. Von Paket 7 gibt es die Seite des Cryptotrackers; das Einlesen in der Buchhaltung wartet auf deren E 1. Offen aus der Liste für das Finanzamt sind die Steuerdaten für eine Börse mit KESt-Abzug und Tageskurse vor 2020: Binance hat dafür keinen Eurokurs. Die alte Oberfläche bleibt erreichbar, bis Paket 5 abgenommen ist.
+Fertig sind die Pakete 1 bis 6. Von Paket 7 gibt es die Seite des Cryptotrackers; das Einlesen in der Buchhaltung wartet auf deren E 1. Offen aus der Liste für das Finanzamt sind die Steuerdaten für eine Börse mit KESt-Abzug. Die alte Oberfläche bleibt erreichbar, bis Paket 5 abgenommen ist.
 
 ## Mit einer Steuerberatung zu klären
 

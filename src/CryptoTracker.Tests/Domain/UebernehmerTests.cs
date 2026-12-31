@@ -33,6 +33,11 @@ public class UebernehmerTests
     }
 
     [Fact]
+    public void Tausch_VorDemStichtagHatEinenMarktwert()
+        => Uebernimm(Basis, [new Handelszeile(1, Am(2018, 1, 1), "boerse", "BTC", 0.5m, 0m, "XYZ", 100m, 0m)])
+            .Vorgaenge.OfType<Tausch>().Single().MarktwertEur.Should().Be(1m);
+
+    [Fact]
     public void Tausch_RechnetGebuehrenJeNachWaehrung()
     {
         var u = Uebernimm(Basis, [new Handelszeile(1, Am(2024, 1, 1), "boerse", "BNB", 10m, 0.1m, "ETH", 2m, 0.02m, "XYZ", 0.5m)]);

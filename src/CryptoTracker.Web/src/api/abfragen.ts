@@ -174,6 +174,7 @@ export const holeKurse = async () => {
 }
 export const ordneEin = (vorgangId: string, einordnung: { einstufung?: Einstufung; gegenwallet?: string }) =>
   sende('PUT', `/import/einordnung/${encodeURIComponent(vorgangId)}`, einordnung).then(danachNeu)
+export const setzeFrage = (titel: string, erledigt: boolean) => sende('PUT', '/import/frage', { titel, erledigt }).then(danachNeu)
 
 // Ein geprüfter Stand ändert an den Zahlen selbst nichts, kann aber einen offenen Weg bestätigen.
 const staendeNeu = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['staende'] }), queryClient.invalidateQueries({ queryKey: ['klaerung'] })])

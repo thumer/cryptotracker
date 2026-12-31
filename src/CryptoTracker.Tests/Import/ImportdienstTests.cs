@@ -65,6 +65,61 @@ public sealed class ImportdienstTests : IDisposable
     }
 
     [Fact]
+    public async Task Berichtigen_AendertNurDieAbgegebeneMengeUndLaesstSichZuruecknehmen()
+    {
+        var vorschau = _dienst.Pruefe(Binance, [Datei(Fund.Tausch(Am(2026, 2, 1), "USDC", 100m, "SOL", 1m, []))], []);
+        await _dienst.SpeichereAsync(vorschau.Id, Neue(vorschau), default);
+        var id = Uebernehmer.HandelId(_daten.Importbuch().Importe.Single().Handel.Single().Id);
+        var (usdc, sol) = (Bestand("USDC"), Bestand("SOL"));
+
+        await _dienst.BerichtigeAsync(id, 90m, "Mehr war nicht da.", default);
+        Bestand("USDC").Should().Be(usdc + 10m);
+        Bestand("SOL").Should().Be(sol);
+        _daten.Lade().Uebernahme.Vorgaenge.Single(v => v.Id == id).Notiz.Should().Be("Berichtigt, laut Liste 100 USDC. Mehr war nicht da.");
+        _daten.Importbuch().Importe.Single().Handel.Single().VonMenge.Should().Be(100m, "die Zeile selbst bleibt");
+
+        await _dienst.BerichtigeAsync(id, null, null, default);
+        Bestand("USDC").Should().Be(usdc);
+
+        await _dienst.BerichtigeAsync(id, 90m, "Mehr war nicht da.", default);
+        _dienst.Verwirf(vorschau.Id);
+        _daten.Importbuch().Berichtigungen.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("X1", 1, "Grund")]
+    [InlineData("H1", 0, "Grund")]
+    [InlineData("H1", 1, " ")]
+    public async Task Berichtigen_LehntUnpassendesAb(string id, int menge, string grund)
+    {
+        var handel = _daten.Zeilen().Handel.First(h => h.VonSymbol != "EUR");
+        var ziel = id == "H1" ? Uebernehmer.HandelId(handel.Id) : id;
+        await _dienst.Invoking(d => d.BerichtigeAsync(ziel, menge, grund, default)).Should().ThrowAsync<Importablehnung>();
+    }
+
+    [Fact]
+    public async Task Berichtigen_LaesstDenBezahltenBetragEinesKaufsStehen()
+    {
+        var kauf = _daten.Zeilen().Handel.First(h => h.VonSymbol == "EUR");
+        await _dienst.Invoking(d => d.BerichtigeAsync(Uebernehmer.HandelId(kauf.Id), 1m, "Grund", default)).Should().ThrowAsync<Importablehnung>();
+    }
+
+    [Fact]
+    public void Frage_LaesstSichAbhakenUndWiederOeffnen()
+    {
+        var titel = _daten.Lade().Entscheidungen.OffenePunkte.Single().Titel;
+
+        _dienst.SetzeFrage(titel, true);
+        var antwort = Klaerung.Erstelle(_daten.Lade(), new Kursliste(DateTimeOffset.UnixEpoch, new Dictionary<string, decimal>()));
+        antwort.Notizen.Should().BeEmpty();
+        antwort.ErledigteNotizen.Single().Titel.Should().Be(titel);
+
+        _dienst.SetzeFrage(titel, false);
+        _daten.Lade().Entscheidungen.OffenePunkte.Should().ContainSingle();
+        _dienst.Invoking(d => d.SetzeFrage("gibt es nicht", true)).Should().Throw<Importablehnung>();
+    }
+
+    [Fact]
     public async Task DieselbeDateiEinZweitesMal_BringtNichtsNeues()
     {
         var datei = Datei(Fund.Tausch(Am(2026, 2, 1), "USDC", 100m, "SOL", 1m, []), Fund.Ein(Am(2026, 2, 2), "SOL", 0.1m, null, "Staking", Einstufung.OhneKosten));

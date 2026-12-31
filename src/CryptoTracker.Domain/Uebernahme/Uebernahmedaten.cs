@@ -4,9 +4,10 @@ namespace CryptoTracker.Domain.Uebernahme;
 /// <param name="VonGebuehr">Gebühr im abgegebenen Coin, zusätzlich zur Menge abgegangen.</param>
 /// <param name="NachGebuehr">Gebühr im erhaltenen Coin, in der Menge noch enthalten.</param>
 /// <param name="FremdGebuehr">Gebühr in einem dritten Coin.</param>
+/// <param name="Notiz">Nur bei einer berichtigten Menge: was in der Liste stand und warum es anders zählt.</param>
 public sealed record Handelszeile(
     int Id, DateTimeOffset Zeit, string Wallet, string VonSymbol, decimal VonMenge, decimal VonGebuehr,
-    string NachSymbol, decimal NachMenge, decimal NachGebuehr, string? FremdSymbol = null, decimal FremdGebuehr = 0m);
+    string NachSymbol, decimal NachMenge, decimal NachGebuehr, string? FremdSymbol = null, decimal FremdGebuehr = 0m, string? Notiz = null);
 
 /// <summary>Ein- oder Ausgang; die Menge ist brutto, also samt Gebühr.</summary>
 /// <param name="Adresse">Wohin die Coins gingen, auch bei einem Eingang: Dort nennen die Börsen ihre eigene Einzahlungsadresse.</param>
@@ -51,6 +52,7 @@ public sealed record Entscheidungen
     /// <summary>Lesbare Namen der Wallets für die Oberfläche; ohne Eintrag gilt der Name aus der Datenbank.</summary>
     public IReadOnlyDictionary<string, string> Walletnamen { get; init; } = new Dictionary<string, string>();
     public IReadOnlyList<OffenerPunkt> OffenePunkte { get; init; } = [];
+    public IReadOnlyList<OffenerPunkt> ErledigtePunkte { get; init; } = [];
 }
 
 /// <summary>Von einer Person notiert: Das fehlt noch oder ist zu entscheiden.</summary>

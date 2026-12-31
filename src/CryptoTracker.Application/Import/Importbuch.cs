@@ -1,3 +1,4 @@
+using System.Globalization;
 using CryptoTracker.Domain;
 using CryptoTracker.Domain.Uebernahme;
 
@@ -13,6 +14,9 @@ public sealed record Importdatei(string Name, string Sha256);
 public sealed record Importlauf(
     string Id, DateTimeOffset Zeit, string Wallet, string Quelle, IReadOnlyList<Importdatei> Dateien,
     IReadOnlyList<Handelszeile> Handel, IReadOnlyList<Transaktionszeile> Transaktionen);
+
+/// <summary>Eine andere abgegebene Menge für einen Handel, dessen Liste nicht stimmt. Die Zeile selbst bleibt, wie sie ist.</summary>
+public sealed record Mengenberichtigung(decimal Menge, string Grund);
 
 /// <summary>Ein Wallet, das in der Anwendung angelegt wurde.</summary>
 public sealed record NeuesWallet(string Name, string Person, string Anzeige);
@@ -47,6 +51,11 @@ public sealed record Importbuch
     /// <summary>Adressen zu Zeilen, die beim ersten Einlesen keine hatten. Ändern nichts am Bestand.</summary>
     public IReadOnlyDictionary<int, string> Adressen { get; init; } = new Dictionary<int, string>();
 
+    /// <summary>Berichtigte Mengen nach der Nummer des Handels.</summary>
+    public IReadOnlyDictionary<int, Mengenberichtigung> Berichtigungen { get; init; } = new Dictionary<int, Mengenberichtigung>();
+    /// <summary>Titel der offenen Fragen, die eine Person als erledigt markiert hat.</summary>
+    public IReadOnlyList<string> ErledigteFragen { get; init; } = [];
+
     /// <summary>Fügt einen Import an und gibt seinen Zeilen ihre endgültigen Nummern.</summary>
     public Importbuch Mit(Importlauf lauf)
     {
@@ -62,12 +71,14 @@ public sealed record Importbuch
     public Importbuch Ohne(string importId)
     {
         var ids = Importe.Where(i => i.Id == importId).SelectMany(i => i.Transaktionen).Select(t => t.Id).ToHashSet();
+        var handel = Importe.Where(i => i.Id == importId).SelectMany(i => i.Handel).Select(h => h.Id).ToHashSet();
         return this with
         {
             Importe = Importe.Where(i => i.Id != importId).ToList(),
             Einstufungen = Einstufungen.Where(e => !ids.Contains(e.Key)).ToDictionary(),
             Gegenwallets = Gegenwallets.Where(e => !ids.Contains(e.Key)).ToDictionary(),
             Adressen = Adressen.Where(e => !ids.Contains(e.Key)).ToDictionary(),
+            Berichtigungen = Berichtigungen.Where(e => !handel.Contains(e.Key)).ToDictionary(),
             Zeitraeume = Zeitraeume.Where(z => z.ImportId != importId).ToList()
         };
     }
@@ -100,8 +111,25 @@ public sealed record Importbuch
         return this with { Einstufungen = einstufungen, Gegenwallets = wallets };
     }
 
+    /// <summary>Ohne Berichtigung gilt wieder die Liste.</summary>
+    public Importbuch MitBerichtigung(int id, Mengenberichtigung? berichtigung)
+    {
+        var neu = new Dictionary<int, Mengenberichtigung>(Berichtigungen);
+        neu.Remove(id);
+        if (berichtigung is not null)
+            neu[id] = berichtigung;
+        return this with { Berichtigungen = neu };
+    }
+
+    public Importbuch MitFrage(string titel, bool erledigt)
+    {
+        var rest = ErledigteFragen.Where(t => t != titel);
+        return this with { ErledigteFragen = erledigt ? rest.Append(titel).ToList() : rest.ToList() };
+    }
+
     public Daten Ergaenze(Daten daten) => new(
-        [.. daten.Handel, .. Importe.SelectMany(i => i.Handel)],
+        daten.Handel.Concat(Importe.SelectMany(i => i.Handel)).Select(h => Berichtigungen.TryGetValue(h.Id, out var b)
+            ? h with { VonMenge = b.Menge, VonGebuehr = 0m, Notiz = $"Berichtigt, laut Liste {(h.VonMenge + h.VonGebuehr).ToString("0.##########", Deutsch)} {h.VonSymbol}. {b.Grund}" } : h).ToList(),
         daten.Transaktionen.Concat(Importe.SelectMany(i => i.Transaktionen)).Select(t => t.Adresse is null && Adressen.TryGetValue(t.Id, out var a) ? t with { Adresse = a } : t).ToList());
 
     public Entscheidungen Ergaenze(Entscheidungen e) => e with
@@ -109,8 +137,12 @@ public sealed record Importbuch
         Wallets = [.. e.Wallets, .. Wallets.Select(w => new Wallet(w.Name, w.Person))],
         Walletnamen = Vereint(e.Walletnamen, Wallets.Select(w => KeyValuePair.Create(w.Name, w.Anzeige))),
         Einstufungen = Vereint(e.Einstufungen, Einstufungen),
-        Gegenwallet = Vereint(e.Gegenwallet, Gegenwallets)
+        Gegenwallet = Vereint(e.Gegenwallet, Gegenwallets),
+        OffenePunkte = e.OffenePunkte.Where(p => !ErledigteFragen.Contains(p.Titel)).ToList(),
+        ErledigtePunkte = e.OffenePunkte.Where(p => ErledigteFragen.Contains(p.Titel)).ToList()
     };
+
+    private static readonly CultureInfo Deutsch = CultureInfo.GetCultureInfo("de-AT");
 
     private static Dictionary<TKey, TWert> Vereint<TKey, TWert>(IReadOnlyDictionary<TKey, TWert> a, IEnumerable<KeyValuePair<TKey, TWert>> b) where TKey : notnull
     {

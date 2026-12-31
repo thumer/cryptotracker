@@ -12,6 +12,8 @@ namespace CryptoTracker.Infrastructure;
 public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquelle, ITageskurse
 {
     private const string Adresse = "https://data-api.binance.vision/api/v3/";
+    /// <summary>Referenzkurse der Europäischen Zentralbank: wie viele Dollar ein Euro wert war.</summary>
+    private const string Zentralbank = "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A";
     private static readonly TimeSpan Gueltig = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan NachFehler = TimeSpan.FromMinutes(1);
 
@@ -74,7 +76,22 @@ public sealed class Binancekurse(HttpClient http, TimeProvider uhr) : IKursquell
     {
         var dollar = symbol is "USDT" or "USDC" or "BUSD" or "FDUSD";
         var kurs = dollar ? null : await Schluss(symbol + "EUR", tag, abbruch);
-        return kurs ?? (dollar ? 1m : await Schluss(symbol + "USDT", tag, abbruch)) / await Schluss("EURUSDT", tag, abbruch);
+        if (kurs is not null)
+            return kurs;
+        // Gegen Euro handelt Binance erst seit Jänner 2020. Davor zählt der Dollarkurs der Zentralbank.
+        return (dollar ? 1m : await Schluss(symbol + "USDT", tag, abbruch)) is { } inDollar
+            ? inDollar / (await Schluss("EURUSDT", tag, abbruch) ?? await Referenzkurs(tag, abbruch))
+            : null;
+    }
+
+    /// <summary>An Wochenenden und Feiertagen gilt der letzte Kurs davor.</summary>
+    private async Task<decimal?> Referenzkurs(DateOnly tag, CancellationToken abbruch)
+    {
+        using var antwort = await http.GetAsync($"{Zentralbank}?startPeriod={tag.AddDays(-7):yyyy-MM-dd}&endPeriod={tag:yyyy-MM-dd}&detail=dataonly&format=csvdata", abbruch);
+        antwort.EnsureSuccessStatusCode();
+        // Kopfzeile, dann je Tag eine Zeile, der jüngste zuletzt; Datum und Kurs stehen am Ende.
+        var letzte = (await antwort.Content.ReadAsStringAsync(abbruch)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).LastOrDefault();
+        return letzte is null ? null : Zahl(letzte.Split(',')[^1]);
     }
 
     private async Task<decimal?> Schluss(string paar, DateOnly tag, CancellationToken abbruch)

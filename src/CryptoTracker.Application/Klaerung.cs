@@ -28,7 +28,11 @@ public sealed record Notizpunkt(string Titel, string Text);
 /// <param name="Erledigt">Ohne Folgen; steht nur da, damit nichts verschwiegen wird.</param>
 public sealed record Klaerungsantwort(
     IReadOnlyList<Notizpunkt> Notizen, IReadOnlyList<Klaerpunkt> Offen, IReadOnlyList<Klaerpunkt> Erledigt, IReadOnlyList<string> FehlendeKurse, IReadOnlyList<Einordnung> Eingeordnet,
-    IReadOnlyList<OffenerWeg> OffeneWege);
+    IReadOnlyList<OffenerWeg> OffeneWege)
+{
+    /// <summary>Von einer Person abgehakt.</summary>
+    public IReadOnlyList<Notizpunkt> ErledigteNotizen { get; init; } = [];
+}
 
 public static class Klaerung
 {
@@ -104,7 +108,10 @@ public static class Klaerung
                 .Select(t => new Einordnung(
                     Uebernehmer.TransaktionId(t.Id), Steuerregeln.Tag(t.Zeit), namen.Person(t.Wallet), namen.Name(t.Wallet), t.Symbol, t.Menge, t.Eingang,
                     buch.Einstufungen.TryGetValue(t.Id, out var e) ? e : null, buch.Gegenwallets.GetValueOrDefault(t.Id) is { } w ? $"{namen.Name(w)} ({namen.Person(w)})" : null))
-                .ToList(), wege);
+                .ToList(), wege)
+        {
+            ErledigteNotizen = grundlage.Entscheidungen.ErledigtePunkte.Select(o => new Notizpunkt(o.Titel, o.Text)).ToList()
+        };
     }
 
     private static Posten Anfang(Ergebnis ergebnis, string postenId)
