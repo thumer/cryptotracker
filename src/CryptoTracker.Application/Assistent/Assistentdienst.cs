@@ -49,7 +49,11 @@ public sealed partial class Assistentdienst(
             ablage.Aendere(b => b.Ohne(id));
     }
 
-    /// <summary>Fragt das Modell etwas ohne jeden Inhalt, um Anmeldung und Verbindung zu prüfen.</summary>
+    private static readonly Werkzeugangebot Pruefwerkzeug = new("verbindung_pruefen", "Liefert ein Prüfwort.", """{"type":"object","properties":{},"required":[],"additionalProperties":false}""");
+
+    /// <summary>
+    /// Prüft den ganzen Weg einer Frage ohne jeden Inhalt: Das Modell bekommt alle Werkzeuge beschrieben, ausgeführt wird aber nur ein leeres.
+    /// </summary>
     public async Task<string> PruefeVerbindungAsync(CancellationToken abbruch)
     {
         if (!modell.Eingerichtet)
@@ -57,9 +61,27 @@ public sealed partial class Assistentdienst(
         await _eine.WaitAsync(abbruch);
         try
         {
-            var antwort = await modell.AntworteAsync("Antworte nur mit dem Wort OK.", [new Modelltext(true, "Bist du erreichbar?")], [], abbruch);
-            ablage.Aendere(b => b.MitVerbrauch(Monat, antwort.Tokens));
-            return antwort.Problem is { } problem ? Satz(problem) : "Das Sprachmodell antwortet.";
+            const string auftrag = "Das ist ein Verbindungstest. Rufe genau einmal verbindung_pruefen auf und antworte danach nur mit dem Prüfwort.";
+            List<Werkzeugangebot> angebot = [Pruefwerkzeug, .. werkzeuge.Alle().Select(w => w.Angebot)];
+            List<Modelleintrag> verlauf = [new Modelltext(true, "Bitte prüfen.")];
+            var erste = await FrageModellAsync();
+            if (erste.Problem is { } problem)
+                return Satz(problem);
+            if (erste.Aufrufe.Count == 0)
+                return "Das Sprachmodell antwortet, hat aber das Prüfwerkzeug nicht benutzt.";
+            verlauf.AddRange(erste.Ausgabe);
+            verlauf.AddRange(erste.Aufrufe.Select(a => new Werkzeugergebnis(a.AufrufId, a.Name == Pruefwerkzeug.Name ? "Marille" : "Beim Verbindungstest gesperrt.")));
+            var zweite = await FrageModellAsync();
+            return zweite.Problem is { } spaeter ? Satz(spaeter)
+                : zweite.Text?.Contains("Marille", StringComparison.OrdinalIgnoreCase) == true ? "Das Sprachmodell antwortet und kann nachsehen."
+                : "Das Sprachmodell antwortet, kam mit dem Prüfwerkzeug aber nicht zurecht.";
+
+            async Task<Modellantwort> FrageModellAsync()
+            {
+                var antwort = await modell.AntworteAsync(auftrag, verlauf, angebot, abbruch);
+                ablage.Aendere(b => b.MitVerbrauch(Monat, antwort.Tokens));
+                return antwort;
+            }
         }
         finally
         {
