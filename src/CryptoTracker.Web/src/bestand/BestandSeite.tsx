@@ -64,7 +64,7 @@ function Uebersicht({ bestand, kursstand }: { bestand: Personenbestand; kursstan
       <p className="text-ink-muted">Wert heute</p>
       <p className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">{kursstand ? euro(bestand.wert) : '–'}</p>
       <p className="mt-1 text-sm text-ink-muted">
-        {kursstand ? `Kurse vom ${datumUhrzeit(kursstand)}` : 'Es sind gerade keine Kurse abrufbar. Mengen und Herkunft stimmen trotzdem.'}
+        {kursstand ? `Kurse vom ${datumUhrzeit(kursstand)}, von Binance und CoinGecko` : 'Es sind gerade keine Kurse abrufbar. Mengen und Herkunft stimmen trotzdem.'}
       </p>
       {bestand.wert > 0 ? (
         <div aria-hidden="true" className="mt-6 flex h-3 gap-0.5 overflow-hidden rounded-full">

@@ -89,7 +89,7 @@ public static class DependencyInjection
     {
         services.AddSingleton<Func<HttpMessageHandler>>(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false });
         services.AddSingleton(s => new Binancekurse(new HttpClient(), s.GetRequiredService<TimeProvider>()));
-        services.AddSingleton<IKursquelle>(s => s.GetRequiredService<Binancekurse>());
+        services.AddSingleton<IKursquelle>(s => new ErgaenzteKurse(s.GetRequiredService<Binancekurse>(), new HttpClient(), s.GetRequiredService<TimeProvider>()));
         return services.AddSingleton<ITageskurse>(s => s.GetRequiredService<Binancekurse>());
     }
 
