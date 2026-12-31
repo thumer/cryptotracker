@@ -37,6 +37,11 @@ public sealed record Importbuch
     /// <summary>Ein- und Ausgänge, deren andere Seite ein eigenes Wallet ist, für das keine Zeile da ist.</summary>
     public IReadOnlyDictionary<int, string> Gegenwallets { get; init; } = new Dictionary<int, string>();
 
+    /// <summary>Zeiträume, aus denen laut Angabe der Person alles da ist.</summary>
+    public IReadOnlyList<Zeitraumangabe> Zeitraeume { get; init; } = [];
+    /// <summary>Wallets, für die es keine Liste zum Einlesen gibt.</summary>
+    public IReadOnlyList<string> OhneListe { get; init; } = [];
+
     /// <summary>Fügt einen Import an und gibt seinen Zeilen ihre endgültigen Nummern.</summary>
     public Importbuch Mit(Importlauf lauf)
     {
@@ -56,8 +61,19 @@ public sealed record Importbuch
         {
             Importe = Importe.Where(i => i.Id != importId).ToList(),
             Einstufungen = Einstufungen.Where(e => !ids.Contains(e.Key)).ToDictionary(),
-            Gegenwallets = Gegenwallets.Where(e => !ids.Contains(e.Key)).ToDictionary()
+            Gegenwallets = Gegenwallets.Where(e => !ids.Contains(e.Key)).ToDictionary(),
+            Zeitraeume = Zeitraeume.Where(z => z.ImportId != importId).ToList()
         };
+    }
+
+    public Importbuch Mit(Zeitraumangabe zeitraum) => this with { Zeitraeume = [.. Zeitraeume, zeitraum] };
+
+    public Importbuch OhneZeitraum(string id) => this with { Zeitraeume = Zeitraeume.Where(z => z.Id != id).ToList() };
+
+    public Importbuch MitListe(string wallet, bool vorhanden)
+    {
+        var rest = OhneListe.Where(w => w != wallet);
+        return this with { OhneListe = vorhanden ? rest.ToList() : rest.Append(wallet).ToList() };
     }
 
     public Importbuch Mit(NeuesWallet wallet) => this with { Wallets = [.. Wallets, wallet] };

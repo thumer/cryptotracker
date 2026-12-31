@@ -1,18 +1,30 @@
 import { useMutation } from '@tanstack/react-query'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { speichereImport } from '../api/abfragen.ts'
-import type { Importergebnis, Importvorschau, Vorschauzeile } from '../api/typen.ts'
+import { merkeZeitraum, speichereImport } from '../api/abfragen.ts'
+import type { Importergebnis, Importvorschau, Vorschauzeile, Zeitraum } from '../api/typen.ts'
 import { CoinName, Fehler, Hinweis, Karte, Knopf } from '../ui/Bausteine.tsx'
 import { anzahl, datumUhrzeit, menge } from '../ui/format.ts'
-import { nach, nachGrund, umgeschaltet, vorauswahl } from './zeilen.ts'
+import { nach, nachGrund, umgeschaltet, vonBis, vorauswahl } from './zeilen.ts'
+import { gueltig, Zeitraumfelder } from './Zeitraumfelder.tsx'
 
 /** So viele Zeilen stehen gleich da; der Rest kommt auf Wunsch. */
 const seite = 100
 
-export function Vorschau({ vorschau, onFertig, onZurueck }: { vorschau: Importvorschau; onFertig: (e: Importergebnis) => void; onZurueck: () => void }) {
+/** `zeitraum`: der abgefragte Zeitraum, wenn er bekannt ist; sonst schlagen die Zeilen einen vor. */
+export function Vorschau({ vorschau, zeitraum, onFertig, onZurueck }: { vorschau: Importvorschau; zeitraum?: Zeitraum | null; onFertig: (e: Importergebnis) => void; onZurueck: () => void }) {
   const [auswahl, setAuswahl] = useState(() => vorauswahl(vorschau.zeilen))
-  const speichern = useMutation({ mutationFn: () => speichereImport(vorschau.id, [...auswahl]), onSuccess: onFertig })
+  const [alles, setAlles] = useState(false)
+  const [spanne, setSpanne] = useState<Zeitraum>(() => zeitraum ?? vonBis(vorschau.zeilen))
+  const vollstaendig = alles ? spanne : null
+  const speichern = useMutation({
+    mutationFn: async (): Promise<Importergebnis> => {
+      if (auswahl.size > 0) return speichereImport(vorschau.id, [...auswahl], vollstaendig)
+      if (vollstaendig) await merkeZeitraum(vorschau.wallet, vollstaendig)
+      return { id: '', gespeichert: 0, einzuordnen: 0, kurseFehlen: 0 }
+    },
+    onSuccess: onFertig,
+  })
   const [neu, pruefen, vorhanden, ausgelassen] = [nach(vorschau.zeilen, 'Neu'), nach(vorschau.zeilen, 'Pruefen'), nach(vorschau.zeilen, 'Vorhanden'), nach(vorschau.zeilen, 'Ausgelassen')]
   const schalte = (nummern: number[], an: boolean) => setAuswahl((a) => umgeschaltet(a, nummern, an))
   const nichts = neu.length + pruefen.length === 0
@@ -40,11 +52,24 @@ export function Vorschau({ vorschau, onFertig, onZurueck }: { vorschau: Importvo
         </Zugeklappt>
       ) : null}
 
+      <Karte className="grid gap-3 px-4 py-3 sm:px-5">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
+          <input type="checkbox" className="size-4.5 shrink-0 accent-accent" checked={alles} onChange={(e) => setAlles(e.target.checked)} />
+          Aus einem Zeitraum ist damit alles da
+        </label>
+        {alles ? (
+          <>
+            <Zeitraumfelder wert={spanne} onWert={setSpanne} />
+            <p className="text-sm text-ink-muted">Gib den Zeitraum an, den du bei der Börse ausgewählt hast, auch wenn die Liste nur wenige Einträge hat.</p>
+          </>
+        ) : <p className="-mt-1 text-sm text-ink-muted">Dann siehst du unter „Was ist schon eingelesen?“, was noch fehlt.</p>}
+      </Karte>
+
       {speichern.isError ? <Fehler fehler={speichern.error} /> : null}
       <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-3 bg-canvas px-4 py-3">
-        {nichts ? null : (
-          <Knopf art="haupt" disabled={auswahl.size === 0 || speichern.isPending} onClick={() => speichern.mutate()}>
-            {speichern.isPending ? 'Wird gespeichert …' : `${anzahl(auswahl.size, 'Zeile', 'Zeilen')} speichern`}
+        {nichts && !alles ? null : (
+          <Knopf art="haupt" disabled={(auswahl.size === 0 && !alles) || (alles && !gueltig(spanne)) || speichern.isPending} onClick={() => speichern.mutate()}>
+            {speichern.isPending ? 'Wird gespeichert …' : auswahl.size === 0 ? 'Zeitraum merken' : `${anzahl(auswahl.size, 'Zeile', 'Zeilen')} speichern`}
           </Knopf>
         )}
         <Knopf disabled={speichern.isPending} onClick={onZurueck}>{nichts ? 'Zurück' : 'Verwerfen'}</Knopf>

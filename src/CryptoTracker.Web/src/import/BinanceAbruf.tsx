@@ -14,7 +14,7 @@ export function BinanceAbruf({ wallet, onFertig }: { wallet: string; onFertig: (
   const { lauf, schluesselSeit } = abfrage.data
 
   if (lauf?.vorschau)
-    return <Vorschau key={lauf.vorschau.id} vorschau={lauf.vorschau} onFertig={(e) => { onFertig(e); abbrechen.mutate() }} onZurueck={() => abbrechen.mutate()} />
+    return <Vorschau key={lauf.vorschau.id} vorschau={lauf.vorschau} zeitraum={lauf.zeitraum} onFertig={(e) => { onFertig(e); abbrechen.mutate() }} onZurueck={() => abbrechen.mutate()} />
   if (lauf?.laeuft)
     return (
       <Karte className="grid gap-3 p-4 sm:p-5">

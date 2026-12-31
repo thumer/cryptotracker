@@ -17,10 +17,11 @@ const arten: Partial<Record<Filterart, Vorgangsart[]>> = {
 /** Kostenlose Kleinstzugänge und Gebühren sind viele und selten gefragt; „Wichtige“ lässt sie weg. */
 const nebensache: Vorgangsart[] = ['Zugang', 'Gebuehr']
 
-export function passt(zeile: Vorgangszeile, filter: { person?: string; art: Filterart; coin?: string; jahr?: string }): boolean {
+export function passt(zeile: Vorgangszeile, filter: { person?: string; art: Filterart; coin?: string; jahr?: string; waehlbar?: boolean }): boolean {
   if (filter.person && zeile.person !== filter.person && zeile.nachPerson !== filter.person) return false
   if (filter.coin && zeile.vonSymbol !== filter.coin && zeile.nachSymbol !== filter.coin) return false
   if (filter.jahr && !zeile.tag.startsWith(filter.jahr)) return false
+  if (filter.waehlbar && !zeile.waehlbar) return false
   if (filter.art === 'alles') return true
   if (filter.art === 'wichtig') return !nebensache.includes(zeile.art)
   return arten[filter.art]?.includes(zeile.art) ?? true

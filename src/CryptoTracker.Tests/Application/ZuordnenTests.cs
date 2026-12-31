@@ -44,6 +44,27 @@ public class ZuordnenTests
     }
 
     [Fact]
+    public void WarumOhneWahl_NenntDenGrundOderNichts()
+    {
+        var grundlage = Aus(Zuordnungsbuch.Leer,
+            new Kauf("a", Am(2022, 1, 1), "boerse", "ETH", 3m, 300m),
+            new Verkauf("ein", Am(2022, 2, 1), "boerse", "ETH", 1m, 100m),
+            new Kauf("b", Am(2022, 3, 1), "boerse", "ETH", 1m, 100m),
+            new Verkauf("wahl", Am(2022, 4, 1), "boerse", "ETH", 1m, 100m),
+            new Transfer("alles", Am(2022, 5, 1), "boerse", "ETH", 2m, "ledger", 2m),
+            new Verkauf("nichts", Am(2022, 6, 1), "boerse", "ETH", 1m, 100m));
+
+        var zeilen = Vorgangsliste.Erstelle(grundlage).ToDictionary(z => z.Id);
+
+        zeilen["ein"].OhneWahl.Should().Be(OhneWahl.EinZugang);
+        zeilen["wahl"].OhneWahl.Should().BeNull();
+        zeilen["alles"].OhneWahl.Should().Be(OhneWahl.AllesWeg);
+        zeilen["nichts"].OhneWahl.Should().Be(OhneWahl.NichtsErfasst);
+        zeilen["a"].OhneWahl.Should().BeNull("bei einem Kauf geht nichts weg");
+        zeilen.Values.Where(z => z.Waehlbar).Select(z => z.Id).Should().Equal("wahl");
+    }
+
+    [Fact]
     public void Entscheide_LehntAltbestandOhneFreigabeAb()
     {
         var grundlage = Aus(Zuordnungsbuch.Leer, DreiKaeufeEinVerkauf);

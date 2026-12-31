@@ -48,8 +48,15 @@ public static class Zuordnen
 
     /// <summary>Zu wählen gibt es nur etwas, wenn mehr da war, als gegangen ist, und zwar aus verschiedenen Posten.</summary>
     public static bool Waehlbar(Grundlage grundlage, string id)
-        => grundlage.Ergebnis.Entnahmen.TryGetValue(id, out var lage)
-           && lage.Verfuegbar.Count > 1 && lage.Verfuegbar.Sum(p => p.Menge) > lage.Menge;
+        => grundlage.Ergebnis.Entnahmen.ContainsKey(id) && WarumOhneWahl(grundlage, id) is null;
+
+    /// <returns><c>null</c>, wenn es etwas zu wählen gibt oder der Vorgang nichts entnimmt.</returns>
+    public static OhneWahl? WarumOhneWahl(Grundlage grundlage, string id)
+        => !grundlage.Ergebnis.Entnahmen.TryGetValue(id, out var lage) ? null
+            : lage.Verfuegbar.Count == 0 ? OhneWahl.NichtsErfasst
+            : lage.Verfuegbar.Sum(p => p.Menge) <= lage.Menge ? OhneWahl.AllesWeg
+            : lage.Verfuegbar.Count == 1 ? OhneWahl.EinZugang
+            : null;
 
     /// <summary>Prüft eine Eingabe. Ohne Freigabe geht kein Altbestand, außer er bleibt derselben Person oder es gab noch gar nichts anderes.</summary>
     public static (IReadOnlyList<Zuordnung> Teile, string? Fehler) Pruefe(

@@ -19,7 +19,10 @@ public sealed record Importuebersicht(IReadOnlyList<Importwallet> Wallets, IRead
 public sealed record Binancelage(DateTimeOffset? SchluesselSeit, DateOnly Ab, Abruflauf? Lauf);
 
 public sealed record Walleteingabe(string? Name, string? Person);
-public sealed record Speichereingabe(IReadOnlyList<int>? Zeilen);
+/// <param name="Vollstaendig">Aus diesem Zeitraum ist alles dabei; ohne Angabe bleibt es offen.</param>
+public sealed record Speichereingabe(IReadOnlyList<int>? Zeilen, Zeitraum? Vollstaendig);
+public sealed record Zeitraumeingabe(string Wallet, DateOnly Von, DateOnly Bis);
+public sealed record Listeneingabe(bool Vorhanden);
 public sealed record Schluesselpaareingabe(string? Schluessel, string? Geheimnis);
 public sealed record Abrufeingabe(DateOnly Ab);
 public sealed record Einordnungseingabe(Einstufung? Einstufung, string? Gegenwallet);
@@ -73,7 +76,33 @@ public sealed class ImportController(IGrundlagenquelle quelle, IImportablage abl
 
     [HttpPost("vorschau/{id}", Name = "SaveImport")]
     public Task<Importergebnis> Speichere(string id, Speichereingabe eingabe, CancellationToken abbruch)
-        => import.SpeichereAsync(id, (eingabe.Zeilen ?? []).ToHashSet(), abbruch);
+        => import.SpeichereAsync(id, (eingabe.Zeilen ?? []).ToHashSet(), abbruch, eingabe.Vollstaendig);
+
+    /// <summary>Welche Zeiträume je Wallet vollständig eingelesen sind und wo etwas fehlt.</summary>
+    [HttpGet("zeitraeume", Name = "GetZeitraeume")]
+    public Abdeckung GetZeitraeume() => import.Abdeckung();
+
+    [HttpPost("zeitraeume", Name = "CreateZeitraum")]
+    public IActionResult MerkeZeitraum(Zeitraumeingabe eingabe)
+    {
+        import.MerkeZeitraum(eingabe.Wallet, new Zeitraum(eingabe.Von, eingabe.Bis));
+        return NoContent();
+    }
+
+    [HttpDelete("zeitraeume/{id}", Name = "DeleteZeitraum")]
+    public IActionResult EntferneZeitraum(string id)
+    {
+        import.EntferneZeitraum(id);
+        return NoContent();
+    }
+
+    /// <summary>Legt fest, ob es für ein Wallet überhaupt etwas zum Einlesen gibt.</summary>
+    [HttpPut("wallets/{wallet}/liste", Name = "SetWalletliste")]
+    public IActionResult SetzeListe(string wallet, Listeneingabe eingabe)
+    {
+        import.SetzeListe(wallet, eingabe.Vorhanden);
+        return NoContent();
+    }
 
     [HttpDelete("{id}", Name = "DeleteImport")]
     public IActionResult Verwirf(string id)

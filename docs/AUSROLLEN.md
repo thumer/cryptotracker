@@ -1,6 +1,6 @@
 # Ausrollen
 
-Aufbau wie in der Buchhaltung: Azure App Service (Linux) im gemeinsamen Plan, Azure SQL (Basic), Key Vault, E-Mail über Azure Communication Services, Application Insights. Alles meldet sich über Managed Identities an; es gibt keine Kennwörter. Die Daten samt Originaldateien und Nachweisen liegen in der Datenbank, ein Speicherkonto gibt es nicht.
+Aufbau wie in der Buchhaltung: Azure App Service (Linux) im gemeinsamen Plan, Azure SQL (Basic), Key Vault, E-Mail über Azure Communication Services, Application Insights, dazu eine Foundry-Ressource in Schweden mit dem Sprachmodell des Assistenten (`infra/modules/assistant.bicep`). Alles meldet sich über Managed Identities an; es gibt keine Kennwörter. Die Daten samt Originaldateien und Nachweisen liegen in der Datenbank, ein Speicherkonto gibt es nicht.
 
 - `infra/main.bicep` beschreibt alles. Geändert wird es nur dort, nie im Portal.
 - **Jeder Merge auf `main` rollt aus** (`deploy-app.yml`): bauen, testen, bei Änderungen unter `infra/` zuerst die Infrastruktur, dann die Datenbank über `CryptoTracker.DbMigrator`, dann die Anwendung. Reine Dokumentation löst nichts aus.
@@ -43,9 +43,17 @@ Alles in PowerShell, angemeldet mit `az login` und `gh auth login`. Die Namen in
    ```powershell
    $rg = 'rg-humer-cryptotracker'; $app = 'humer-cryptotracker'; $domain = '<Domäne>'
    az webapp config hostname add -g $rg --webapp-name $app --hostname $domain
-   az webapp config ssl create -g $rg --name $app --hostname $domain
-   $finger = az webapp config ssl list -g $rg --query "[?subjectName=='$domain'].thumbprint" -o tsv
-   az webapp config ssl bind -g $rg --name $app --certificate-thumbprint $finger --ssl-type SNI
+
+   # Zertifikat und Bindung direkt: „az webapp config ssl“ scheitert, wenn der Plan in einer anderen Gruppe liegt.
+   $web = "https://management.azure.com$(az group show -n $rg --query id -o tsv)/providers/Microsoft.Web"
+   $plan = az appservice plan show -g rg-shared -n ASP-P0V3-default --query id -o tsv
+   $datei = New-TemporaryFile
+   @{ location = 'West Europe'; properties = @{ serverFarmId = $plan; canonicalName = $domain; password = '' } } | ConvertTo-Json | Set-Content $datei
+   az rest --method put --url "$web/certificates/$($domain)?api-version=2023-12-01" --body "@$datei"
+   # Nach etwa einer Minute ist es ausgestellt:
+   $finger = az resource show -g $rg --resource-type Microsoft.Web/certificates -n $domain --query properties.thumbprint -o tsv
+   @{ properties = @{ siteName = $app; hostNameType = 'Verified'; sslState = 'SniEnabled'; thumbprint = $finger } } | ConvertTo-Json | Set-Content $datei
+   az rest --method put --url "$web/sites/$app/hostNameBindings/$($domain)?api-version=2023-12-01" --body "@$datei"
    ```
 
    Danach die Variable `CUSTOM_DOMAIN` setzen und „Deploy infrastructure“ starten. Links in E-Mails, Passkeys und die Adresse für die NAS richten sich danach. **Passkeys gelten nur für die Domäne, unter der sie angelegt wurden**, also erst jetzt anlegen.
@@ -58,4 +66,5 @@ Alles in PowerShell, angemeldet mit `az login` und `gh auth login`. Die Namen in
 
 - `https://<Adresse>/api/health` zeigt Zustand, Datenbank und Version. Ist die Anwendung eine Viertelstunde lang nicht gesund, kommt eine E-Mail.
 - Das Protokoll: `az webapp log tail -g rg-humer-cryptotracker -n humer-cryptotracker`.
+- Antwortet der Assistent nicht: auf seiner Seite „Verbindung prüfen“. Nach dem ersten Ausrollen kann die Berechtigung einige Minuten brauchen. Bietet die Region das Modell nicht mehr an, `assistantModel` in `infra/main.bicep` ändern; leer bleibt der Assistent abgeschaltet.
 - Zugänge, Passwörter und Passkeys sind nicht in der Sicherung. Sie stehen in der Datenbank, die Azure sieben Tage lang auf jeden Zeitpunkt zurücksetzen kann.

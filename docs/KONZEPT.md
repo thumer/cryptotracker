@@ -50,6 +50,8 @@ Ist ein erfasster Verkauf größer als der Neubestand, sind die Coins schon weg.
 - Ein Posten heißt nach seinem ganzen Weg (`Weg.Kennung`). Eine gespeicherte Auswahl meint dadurch nie andere Coins. Gibt es den Weg nach einer früheren Änderung nicht mehr, meldet „Zu klären“ das, und die Standardregel ergänzt den Rest.
 - Im Neubestand gilt ab 2023 der Durchschnittspreis je Wallet. Andere Coins daraus ändern dann nur die Herkunft, nicht die Steuer; die Seite sagt das dazu.
 
+**Eine ganze Börse auf einmal:** Zu jeder Herkunft gibt es „Alles von …“. Damit lässt sich zum Beispiel festlegen, dass genau die Coins von einer bestimmten Börse weitergehen. Unter „Vorgänge“ zeigt eine Marke, wo man wählen kann, und ein Filter zeigt nur diese.
+
 **Verkauf planen:** Dieselbe Auswahl vor dem Verkauf, ohne etwas zu buchen. Das Ergebnis lässt sich merken. Kommt später ein passender Verkauf dazu, schlägt die Anwendung dort genau diese Coins vor; übernommen werden sie erst nach Bestätigung.
 
 ## Sonderfälle
@@ -164,6 +166,19 @@ dotnet run --project src/CryptoTracker.Api --launch-profile datenbank
 - Nach außen gehen beim Nachholen von Tageskursen nur Coin und Datum.
 
 Offen: P2P-Käufe, Futures, Margin und Handelspaare, die Binance nicht mehr führt, werden nicht geholt. Ein Umtausch zwischen ETH und BETH über das Staking von Binance fehlt beim direkten Abruf; im Kontoauszug steht er.
+
+**Was ist schon eingelesen?** Beim Speichern lässt sich angeben, dass aus einem Zeitraum damit alles da ist. Die Seite zeigt je Wallet alle Monate seit dem ersten Eintrag: vollständig laut Angabe, Einträge ohne Angabe oder gar nichts. Vollständig ist ein Zeitraum nur, wenn es jemand angegeben hat; aus den Einträgen allein lässt sich das nicht erkennen. Angaben sind wieder entfernbar. Ein Wallet ohne Export (zum Beispiel ein Ledger) lässt sich ausnehmen.
+
+## Assistent
+
+Beantwortet Fragen zu den eigenen Daten, prüft auf Unstimmigkeiten und erklärt steuerliche Möglichkeiten. Er ersetzt keine Steuerberatung und gibt keine Empfehlung, was man kaufen oder verkaufen soll.
+
+- **Er liest nur.** Das Sprachmodell hat acht Werkzeuge (`Assistentwerkzeuge`), und keines ändert etwas. Zahlen und Steuern rechnet immer der Fachkern. Auffälligkeiten sucht `Plausibilitaet` mit festen Regeln; das Modell erklärt die Funde.
+- **Was hinausgeht:** die Frage und die Ergebnisse der Werkzeuge mit Vornamen, Walletnamen, Coins, Mengen, Beträgen und Daten. Transaktionsnummern, Adressen, Notizen, E-Mail-Adressen und Schlüssel gibt kein Werkzeug heraus; ein Test prüft das. Fragen und Antworten kommen nie ins Protokoll.
+- **Modell:** `gpt-6.2-sol` in Azure Foundry, Data Zone EU, angemeldet mit der Identität der Anwendung. Beim Dienst wird kein Gespräch gespeichert (`store: false`).
+- **Kosten:** nur je Frage. Die Anwendung rechnet nach Listenpreis mit und hört beim Monatslimit auf (`Assistent:Kosten`, Vorgabe 10 €).
+- **Gespräche** sieht nur, wer sie begonnen hat. Sie lassen sich löschen und stehen nicht in der Sicherung.
+- Ohne `Assistent:Endpoint` ist er abgeschaltet und sagt das. Mit Beispieldaten antwortet ein festes Beispiel, nach außen geht nichts.
 
 ## Datenübernahme
 

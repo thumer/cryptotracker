@@ -6,7 +6,7 @@ import { herkunftBestandAbfrage, herkunftVorgangAbfrage } from '../api/abfragen.
 import type { Behandlung, Ergebnisteil, Herkunft } from '../api/typen.ts'
 import { Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter, Zahl } from '../ui/Bausteine.tsx'
 import { datum, euro, menge } from '../ui/format.ts'
-import { artText } from '../vorgaenge/texte.ts'
+import { artText, ohneWahlText } from '../vorgaenge/texte.ts'
 import { MengenText } from '../vorgaenge/VorgaengeSeite.tsx'
 import { Flussbild } from './Flussbild.tsx'
 import { Schritte } from './Schritte.tsx'
@@ -62,6 +62,11 @@ export function VorgangSeite() {
             <Link to="/vorgaenge/$id/zuordnen" params={{ id: vorgang.id }} className={knopfAussehen()}>Andere Coins wählen</Link>
             <span className="text-sm text-ink-muted">{vorgang.festgelegt ? 'Von dir festgelegt' : 'Automatisch gewählt'}</span>
           </span>
+        ) : vorgang.ohneWahl && vorgang.vonSymbol ? (
+          <p className="max-w-72 text-sm text-ink-muted sm:text-right">
+            <span className="block font-medium text-ink">Keine Coins zu wählen</span>
+            {ohneWahlText(vorgang.ohneWahl, vorgang.vonSymbol, vorgang.walletname)}
+          </p>
         ) : null
       }
       titel={artText[vorgang.art]}

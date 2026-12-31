@@ -1,4 +1,5 @@
 using CryptoTracker.Application;
+using CryptoTracker.Application.Assistent;
 using CryptoTracker.Application.Import;
 using CryptoTracker.Domain;
 using CryptoTracker.Domain.Uebernahme;
@@ -6,14 +7,24 @@ using CryptoTracker.Domain.Uebernahme;
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>Zwei erfundene Personen mit erfundenen Käufen, zum Ausprobieren und für Bilder.</summary>
-public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle, IImportablage, ITageskurse, IBinancezugaenge
+public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle, IImportablage, ITageskurse, IBinancezugaenge, IAssistentablage
 {
-    private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_binance", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger";
+    private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_binance", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger", BrokerBert = "bert_broker", BoerseBert = "bert_binance";
 
     private readonly Lock _sperre = new();
     private readonly Dictionary<string, decimal?> _kurse = new() { [Grundlage.Kursschluessel("USDC", new DateOnly(2025, 2, 3))] = 0.97m };
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Binancezugang> _zugaenge = new();
-    private Importbuch _importe = Application.Import.Importbuch.Leer;
+    /// <summary>Annas Börse hat eine Lücke und reicht nur bis Ende 2024, wie es auch unter „Zu klären“ steht.</summary>
+    private Importbuch _importe = Application.Import.Importbuch.Leer with
+    {
+        Zeitraeume =
+        [
+            new Zeitraumangabe("b1", MarktAnna, new DateOnly(2017, 6, 1), new DateOnly(2026, 6, 30), null),
+            new Zeitraumangabe("b2", BoerseAnna, new DateOnly(2018, 10, 1), new DateOnly(2021, 12, 31), null),
+            new Zeitraumangabe("b3", BoerseAnna, new DateOnly(2023, 1, 1), new DateOnly(2024, 12, 31), null)
+        ],
+        OhneListe = [LedgerAnna, LedgerBert]
+    };
     private Grundlage _grundlage;
 
     public Beispieldaten() => _grundlage = Erstelle(Zuordnungsbuch.Leer, _importe);
@@ -84,6 +95,16 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
 
     public async Task<decimal?> TageskursAsync(string symbol, DateOnly tag, CancellationToken abbruch = default) => (await LadeAsync(abbruch)).Fuer(symbol);
 
+    private Assistentbuch _assistent = Application.Assistent.Assistentbuch.Leer;
+
+    public Assistentbuch Assistentbuch() => _assistent;
+
+    public void Aendere(Func<Assistentbuch, Assistentbuch> aenderung)
+    {
+        lock (_sperre)
+            _assistent = aenderung(_assistent);
+    }
+
     public Binancezugang? Zugang(string wallet) => _zugaenge.GetValueOrDefault(wallet);
 
     public void Merke(string wallet, Binancezugang? zugang)
@@ -148,16 +169,25 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
         Handel(Am(2022, 12, 19), MarktBert, "EUR", 1600m, "BTC", 0.1m);
         Transfer(Am(2022, 12, 20), MarktBert, LedgerBert, "BTC", 0.134m, 0.0001m);
 
+        // Coins aus drei Quellen liegen gemeinsam auf der Börse, nur ein Teil geht weiter: Welche das waren, kann nur Bert sagen.
+        Handel(Am(2022, 12, 28), MarktBert, "EUR", 13m, "ADA", 50m);
+        Handel(Am(2023, 1, 4), BrokerBert, "EUR", 5m, "ADA", 20m);
+        Handel(Am(2023, 1, 7), BrokerBert, "EUR", 9m, "ADA", 30m);
+        Handel(Am(2023, 1, 9), BoerseBert, "EUR", 15m, "ADA", 50m);
+        Transfer(Am(2023, 1, 10), MarktBert, BoerseBert, "ADA", 50m, 0m);
+        Transfer(Am(2023, 1, 11), BrokerBert, BoerseBert, "ADA", 50m, 0m);
+        Transfer(Am(2023, 1, 20), BoerseBert, LedgerBert, "ADA", 50m, 0m);
+
         var entscheidungen = new Entscheidungen
         {
             Wallets =
             [
                 new Wallet(MarktAnna, "Anna"), new Wallet(BoerseAnna, "Anna"), new Wallet(LedgerAnna, "Anna", Topf.Altbestand),
-                new Wallet(MarktBert, "Bert"), new Wallet(LedgerBert, "Bert")
+                new Wallet(MarktBert, "Bert"), new Wallet(LedgerBert, "Bert"), new Wallet(BrokerBert, "Bert"), new Wallet(BoerseBert, "Bert")
             ],
             Walletnamen = new Dictionary<string, string>
             {
-                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Binance", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger"
+                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Binance", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger", [BrokerBert] = "Broker", [BoerseBert] = "Binance"
             },
             Regeln = [new Kommentarregel("Zahlung", false, Einstufung.Zahlung), new Kommentarregel("Staking", true, Einstufung.OhneKosten)],
             OffenePunkte = [new OffenerPunkt("Kontoauszug 2025 fehlt", "Der Auszug der Börse reicht nur bis Ende 2024.")]

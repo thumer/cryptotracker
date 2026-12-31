@@ -1,11 +1,11 @@
-import { ChevronRight, Lock, LockOpen, Sprout } from 'lucide-react'
+import { Check, ChevronRight, Lock, LockOpen, Sprout } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import type { Postenwahl, Topf } from '../api/typen.ts'
 import { CoinName, Karte, Knopf, Zahlenfeld } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
 import { cx } from '../ui/cx.ts'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
-import { ausPosten, dieselbe, fuelle, nurDieser, offen, summe, trenneReste, type Auswahl } from './auswahl.ts'
+import { ausgeschoepft, ausPosten, dieselbe, fuelle, jeBoerse, nurDiese, offen, summe, trenneReste, type Auswahl } from './auswahl.ts'
 
 interface Gemeinsam {
   symbol: string
@@ -58,9 +58,34 @@ export function PostenAuswahl({ gesperrt, onSperre, ...g }: Gemeinsam & {
                 Gesperrt. Diese Coins kannst du steuerfrei verkaufen; einmal weg, kommt dieser Vorteil nicht wieder.
               </p>
             ) : (
-              <Liste {...g} posten={posten} zu={zu} />
+              <>
+                {posten.length > 1 && !zu ? <Boersen {...g} posten={posten} topf={topf} /> : null}
+                <Liste {...g} posten={posten} zu={zu} />
+              </>
             )}
           </Karte>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Ein Griff für alle Käufe einer Börse. Je Topf getrennt, damit nie nebenbei Altbestand mitgeht. */
+function Boersen({ posten, topf, symbol, gesucht, auswahl, onAuswahl, alle }: Gemeinsam & { posten: readonly Postenwahl[]; topf: Topf }) {
+  return (
+    <div role="group" aria-label={`Alles von einer Börse, ${topf}`} className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3 sm:px-5">
+      <span className="mr-1 text-sm text-ink-muted">Alles von</span>
+      {jeBoerse(posten).map((b) => {
+        const ganz = ausgeschoepft(auswahl, b.posten, gesucht)
+        return (
+          <Knopf
+            key={b.name} groesse="klein" aria-pressed={ganz} className={cx('tabular-nums', ganz && 'border-accent! bg-accent-soft! text-accent!')}
+            onClick={() => onAuswahl(ganz ? { ...auswahl, ...Object.fromEntries(b.posten.map((p) => [p.id, 0])) } : nurDiese(auswahl, b.posten, alle, gesucht))}
+          >
+            {ganz ? <Check aria-hidden="true" className="size-4" /> : null}
+            {b.name}
+            <span className="font-normal text-ink-muted">{menge(b.menge)} {symbol}</span>
+          </Knopf>
         )
       })}
     </div>
@@ -131,7 +156,7 @@ function Zeile({ posten: p, zu, symbol, gesucht, auswahl, onAuswahl, alle }: Gem
   const name = `${beginn[p.herkunft.art]} ${datum(p.herkunft.tag)}, ${p.herkunft.walletname}`
   const ganz = gewaehlt > 0 && (gewaehlt >= p.menge || gewaehlt >= gesucht)
   // Ist schon alles verteilt, tauscht der Knopf: Dieser Posten kommt hinein, andere werden dafür kürzer.
-  const nimm = () => onAuswahl(ganz ? { ...auswahl, [p.id]: 0 } : offen(auswahl, gesucht) > 0 ? fuelle(auswahl, p, gesucht) : nurDieser(auswahl, p, alle, gesucht))
+  const nimm = () => onAuswahl(ganz ? { ...auswahl, [p.id]: 0 } : offen(auswahl, gesucht) > 0 ? fuelle(auswahl, p, gesucht) : nurDiese(auswahl, [p], alle, gesucht))
   return (
     <li className={cx('grid gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_19rem] sm:items-center sm:px-5', gewaehlt > 0 && 'bg-accent-soft/45')}>
       <div className="min-w-0">

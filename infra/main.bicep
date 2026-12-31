@@ -34,6 +34,14 @@ param initialAdminEmail string = ''
 @description('Own domain of the application. Set it only once the domain is bound (docs/AUSROLLEN.md); empty: <name>.azurewebsites.net.')
 param customDomain string = ''
 
+@description('Region of the assistant\'s model. Must offer it as Data Zone Standard, so that it is processed inside the EU.')
+param assistantLocation string = 'swedencentral'
+
+@description('Chat model of the assistant; empty: no Foundry resource, and the application says that the assistant is not set up.')
+param assistantModel string = 'gpt-6.2-sol'
+
+param assistantModelVersion string = '2026-11-17'
+
 var compactName = replace(environmentName, '-', '')
 
 // Key Vault names are global, 3–24 characters, letters, digits and single hyphens, ending in a letter or digit.
@@ -95,6 +103,19 @@ module keyVault 'modules/key-vault.bicep' = {
   }
 }
 
+module assistant 'modules/assistant.bicep' = if (!empty(assistantModel)) {
+  name: 'assistant'
+  params: {
+    environmentName: environmentName
+    location: assistantLocation
+    tags: tags
+    appPrincipalId: appIdentity.properties.principalId
+    logWorkspaceId: monitoring.outputs.workspaceId
+    model: assistantModel
+    modelVersion: assistantModelVersion
+  }
+}
+
 module app 'modules/app-service.bicep' = {
   name: 'app-service'
   params: {
@@ -111,6 +132,8 @@ module app 'modules/app-service.bicep' = {
     keyVaultEndpoint: keyVault.outputs.uri
     emailEndpoint: email.outputs.endpoint
     emailSender: email.outputs.sender
+    assistantEndpoint: empty(assistantModel) ? '' : assistant!.outputs.endpoint
+    assistantDeployment: empty(assistantModel) ? '' : assistant!.outputs.deployment
     initialAdminEmail: initialAdminEmail
     customDomain: customDomain
   }
