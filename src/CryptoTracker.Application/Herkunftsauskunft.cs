@@ -14,9 +14,10 @@ public sealed record Ergebnisteil(
 /// <param name="Saetze">Der Weg in wenigen Sätzen.</param>
 /// <param name="Platz">Nur beim Weg zu einem Bestand.</param>
 /// <param name="Vorgang">Nur beim Weg zu einem Vorgang.</param>
+/// <param name="Angaben">Je Vorgang im Bild, was es zum Nachsehen gibt; fehlt, wo nichts da ist.</param>
 public sealed record Herkunftsantwort(
     string Symbol, decimal Menge, decimal Einstand, IReadOnlyList<string> Saetze, Flussbild Bild, Platz? Platz, string? Person,
-    Vorgangszeile? Vorgang, IReadOnlyList<Ergebnisteil> Teile);
+    Vorgangszeile? Vorgang, IReadOnlyList<Ergebnisteil> Teile, IReadOnlyDictionary<string, Buchungsangabe> Angaben);
 
 public static class Herkunftsauskunft
 {
@@ -35,20 +36,30 @@ public static class Herkunftsauskunft
             ? Bestandsauskunft.Platz(wallet, posten[0].Topf, posten, kurse.Fuer(symbol), namen)
             : null;
         return new Herkunftsantwort(
-            symbol, posten.Sum(p => p.Menge), Steuerregeln.AufCent(posten.Sum(p => p.Einstand)), Saetze(bild, symbol), bild, platz, namen.Person(wallet), null, []);
+            symbol, posten.Sum(p => p.Menge), Steuerregeln.AufCent(posten.Sum(p => p.Einstand)), Saetze(bild, symbol), bild, platz, namen.Person(wallet), null, [], Angaben(grundlage, bild));
     }
 
-    public static Herkunftsantwort? ZumVorgang(Grundlage grundlage, string id)
+    /// <param name="heute">Mit Angabe läuft das Bild über den Vorgang hinaus bis zu diesem Tag. Zahlen und Sätze beschreiben immer nur den Weg bis zum Vorgang.</param>
+    public static Herkunftsantwort? ZumVorgang(Grundlage grundlage, string id, DateOnly? heute = null)
     {
         if (Vorgangsliste.Finde(grundlage, id) is not { } zeile)
             return null;
 
-        var bild = Flussbild.Erstelle(Weg.ZumVorgang(grundlage.Ergebnis, id), new Walletnamen(grundlage.Entscheidungen), null);
+        var namen = new Walletnamen(grundlage.Entscheidungen);
+        var bild = Flussbild.Erstelle(Weg.ZumVorgang(grundlage.Ergebnis, id), namen, null);
+        var ganz = heute is null ? bild : Flussbild.Erstelle(Weg.DurchVorgang(grundlage.Ergebnis, id), namen, heute, vomAnfang: true);
         var teile = grundlage.Ergebnis.Realisierungen.Where(r => r.VorgangId == id).Select(Ergebnisteil.Aus).ToList();
         var symbol = (zeile.NachSymbol ?? zeile.VonSymbol)!;
         return new Herkunftsantwort(
-            symbol, (zeile.NachMenge ?? zeile.VonMenge)!.Value, Steuerregeln.AufCent(bild.Faeden.Sum(f => f.Einstand)), Saetze(bild, symbol), bild,
-            null, zeile.Person, zeile, teile);
+            symbol, (zeile.NachMenge ?? zeile.VonMenge)!.Value, Steuerregeln.AufCent(bild.Faeden.Sum(f => f.Einstand)), Saetze(bild, symbol), ganz,
+            null, zeile.Person, zeile, teile, Angaben(grundlage, ganz));
+    }
+
+    private static Dictionary<string, Buchungsangabe> Angaben(Grundlage grundlage, Flussbild bild)
+    {
+        var ids = bild.Faeden.SelectMany(f => f.Schritte).Select(s => s.VorgangId).OfType<string>().ToHashSet();
+        return grundlage.Uebernahme.Vorgaenge.Where(v => ids.Contains(v.Id)).Select(v => (v.Id, Angabe: Blockexplorer.Fuer(v)))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Angabe.Notiz) || x.Angabe.Links.Count > 0 || x.Angabe.Empfaenger is not null).ToDictionary(x => x.Id, x => x.Angabe);
     }
 
     private static List<string> Saetze(Flussbild bild, string symbol)

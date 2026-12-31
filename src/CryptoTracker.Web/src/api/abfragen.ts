@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import type {
-  Abdeckung, Assistentlage, Bestand, Binancelage, Einstufung, Gespraech, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zeitraum, Zuordnung, Zuordnungseingabe,
+  Abdeckung, Assistentlage, Bestand, Bildergebnis, Boersenlage, Coinmenge, Eigeneintrag, Einstufung, Gespraech, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Standuebersicht, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zeitraum, Zuordnung, Zuordnungseingabe,
 } from './typen.ts'
 import { apiErrorFrom } from '../konto/api/client.ts'
 
@@ -95,12 +95,17 @@ export const importAbfrage = queryOptions({ queryKey: ['import'], queryFn: ({ si
 
 export const zeitraeumeAbfrage = queryOptions({ queryKey: ['import', 'zeitraeume'], queryFn: ({ signal }) => hole<Abdeckung>('/import/zeitraeume', signal) })
 
-const binancePfad = (wallet: string) => `/import/binance/${encodeURIComponent(wallet)}`
+/** Immer frisch: Ein Abruf von einer Börse hält im Hintergrund selbst einen Stand fest. */
+export const staendeAbfrage = queryOptions({ queryKey: ['staende'], queryFn: ({ signal }) => hole<Standuebersicht>('/staende', signal), staleTime: 0 })
+export const berechnetAbfrage = (wallet: string, tag: string) =>
+  queryOptions({ queryKey: ['staende', wallet, tag], queryFn: ({ signal }) => hole<Coinmenge[]>(`/staende/${encodeURIComponent(wallet)}/berechnet?tag=${tag}`, signal) })
+
+const boersenPfad = (wallet: string) => `/import/boerse/${encodeURIComponent(wallet)}`
 
 /** Fragt öfter nach, solange ein Abruf läuft. */
-export const binanceAbfrage = (wallet: string) =>
+export const boerseAbfrage = (wallet: string) =>
   queryOptions({
-    queryKey: ['import', 'binance', wallet], queryFn: ({ signal }) => hole<Binancelage>(binancePfad(wallet), signal),
+    queryKey: ['import', 'boerse', wallet], queryFn: ({ signal }) => hole<Boersenlage>(boersenPfad(wallet), signal),
     refetchInterval: (abfrage) => (abfrage.state.data?.lauf?.laeuft ? 700 : false), staleTime: 0,
   })
 
@@ -148,6 +153,11 @@ export const speichereImport = async (id: string, zeilen: readonly number[], vol
   await danachNeu()
   return ergebnis
 }
+export const trageEin = async (eintrag: Eigeneintrag) => {
+  const ergebnis = (await (await sende('POST', '/import/eintraege', eintrag)).json()) as Importergebnis
+  await danachNeu()
+  return ergebnis
+}
 export const verwirfImport = (id: string) => sende('DELETE', `/import/${id}`).then(danachNeu)
 export const merkeZeitraum = (wallet: string, z: Zeitraum) => sende('POST', '/import/zeitraeume', { wallet, ...z }).then(danachNeu)
 export const entferneZeitraum = (id: string) => sende('DELETE', `/import/zeitraeume/${id}`).then(danachNeu)
@@ -160,11 +170,23 @@ export const holeKurse = async () => {
 export const ordneEin = (vorgangId: string, einordnung: { einstufung?: Einstufung; gegenwallet?: string }) =>
   sende('PUT', `/import/einordnung/${encodeURIComponent(vorgangId)}`, einordnung).then(danachNeu)
 
-const binanceNeu = (wallet: string) => () => queryClient.invalidateQueries({ queryKey: ['import', 'binance', wallet] })
-export const merkeBinance = (wallet: string, schluessel: string, geheimnis: string) => sende('PUT', `${binancePfad(wallet)}/schluessel`, { schluessel, geheimnis }).then(binanceNeu(wallet))
-export const entferneBinance = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/schluessel`).then(binanceNeu(wallet))
-export const starteBinance = (wallet: string, ab: string) => sende('POST', `${binancePfad(wallet)}/abruf`, { ab }).then(binanceNeu(wallet))
-export const brichBinanceAb = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/abruf`).then(binanceNeu(wallet))
+// Ein geprüfter Stand ändert an den Zahlen selbst nichts, kann aber einen offenen Weg bestätigen.
+const staendeNeu = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['staende'] }), queryClient.invalidateQueries({ queryKey: ['klaerung'] })])
+export const merkeStand = (wallet: string, tag: string, mengen: Coinmenge[], notiz: string) => sende('POST', '/staende', { wallet, tag, mengen, notiz }).then(staendeNeu)
+export const setzeStandnotiz = (id: string, notiz: string) => sende('PUT', `/staende/${encodeURIComponent(id)}/notiz`, { notiz }).then(staendeNeu)
+export const entferneStand = (id: string) => sende('DELETE', `/staende/${encodeURIComponent(id)}`).then(staendeNeu)
+/** Gespeichert wird dabei nichts; das Ergebnis füllt nur die Felder. */
+export const liesStandbilder = async (bilder: readonly File[]) => {
+  const formular = new FormData()
+  for (const bild of bilder) formular.append('bilder', bild, 'bild')
+  return (await (await sende('POST', '/staende/bilder', formular)).json()) as Bildergebnis
+}
+
+const boerseNeu = (wallet: string) => () => queryClient.invalidateQueries({ queryKey: ['import', 'boerse', wallet] })
+export const merkeSchluessel = (wallet: string, schluessel: string, geheimnis: string) => sende('PUT', `${boersenPfad(wallet)}/schluessel`, { schluessel, geheimnis }).then(boerseNeu(wallet))
+export const entferneSchluessel = (wallet: string) => sende('DELETE', `${boersenPfad(wallet)}/schluessel`).then(boerseNeu(wallet))
+export const starteAbruf = (wallet: string, ab: string) => sende('POST', `${boersenPfad(wallet)}/abruf`, { ab }).then(boerseNeu(wallet))
+export const brichAbrufAb = (wallet: string) => sende('DELETE', `${boersenPfad(wallet)}/abruf`).then(boerseNeu(wallet))
 
 export const assistentAbfrage = queryOptions({ queryKey: ['assistent'], queryFn: ({ signal }) => hole<Assistentlage>('/assistent', signal) })
 export const gespraechAbfrage = (id: string) =>

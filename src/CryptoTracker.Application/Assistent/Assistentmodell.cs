@@ -7,6 +7,12 @@ public abstract record Modelleintrag;
 
 public sealed record Modelltext(bool VonPerson, string Text) : Modelleintrag;
 
+/// <param name="Medientyp">Zum Beispiel <c>image/png</c>.</param>
+public sealed record Modellbild(string Medientyp, byte[] Inhalt);
+
+/// <summary>Eine Nachricht der Person mit Bildern.</summary>
+public sealed record Modellbilder(string Text, IReadOnlyList<Modellbild> Bilder) : Modelleintrag;
+
 /// <summary>Was das Modell in dieser Antwort selbst geschickt hat; es geht mit den Ergebnissen unverändert zurück.</summary>
 public sealed record Modellrohdaten(string Json) : Modelleintrag;
 

@@ -21,6 +21,9 @@ public abstract record Vorgang(string Id, DateTimeOffset Zeit)
 
     /// <summary>Transaktionsnummer laut Import, wo die Coins ankamen; bei einer direkten Überweisung dieselbe.</summary>
     public string? ZugangNummer { get; init; }
+
+    /// <summary>Adresse in der Blockchain, an die die Coins laut Import gingen. Gerechnet wird damit nichts.</summary>
+    public string? Adresse { get; init; }
 }
 
 /// <summary>Kauf mit Euro. Die Kosten enthalten die Kaufgebühr.</summary>

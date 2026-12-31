@@ -4,10 +4,10 @@ import { ArrowRight, ChevronRight, Download, Link2, ListChecks } from 'lucide-re
 import { useMemo } from 'react'
 import { vorgaengeAbfrage } from '../api/abfragen.ts'
 import type { Vorgangszeile } from '../api/typen.ts'
-import { Auswahl, CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
+import { Auswahl, CoinName, eingabefeld, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
 import { filterarten, filtertext, passt } from './filter.ts'
-import { artText } from './texte.ts'
+import { artText, zweckText } from './texte.ts'
 
 const route = getRouteApi('/vorgaenge')
 
@@ -41,6 +41,10 @@ export function VorgaengeSeite() {
           <Auswahl titel="Jahr" wert={suche.jahr ?? ''} onWahl={(w) => setze({ jahr: w || undefined })}
             wahl={[{ wert: '', text: 'Alle' }, ...jahre.map((j) => ({ wert: j, text: j }))]} />
         </div>
+        <label className="grid gap-1 text-sm text-ink-muted sm:max-w-md">
+          Suchen in Kommentar, Wallet und Coin
+          <input type="search" value={suche.suche ?? ''} onChange={(e) => setze({ suche: e.target.value || undefined })} className={eingabefeld} autoComplete="off" />
+        </label>
         <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5">
           <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={suche.waehlbar ?? false} onChange={(e) => setze({ waehlbar: e.target.checked || undefined })} />
           Nur Vorgänge, bei denen ich die Coins wählen kann
@@ -79,6 +83,7 @@ function Zeile({ zeile }: { zeile: Vorgangszeile }) {
         <span className="max-md:order-2 max-md:col-span-2 max-md:flex max-md:gap-2 max-md:text-sm">
           <span className="block text-ink-muted tabular-nums md:text-sm">{datum(zeile.tag)}</span>
           <span className="block font-medium">{artText[zeile.art]}</span>
+          {zweckText[zeile.art] ? <span className="block text-ink-muted md:text-sm">{zweckText[zeile.art]}</span> : null}
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums max-md:order-1">
           <MengenText zeile={zeile} />
@@ -92,6 +97,7 @@ function Zeile({ zeile }: { zeile: Vorgangszeile }) {
               <span className="sr-only">, mit Link zur Blockchain</span>
             </span>
           ) : null}
+          {zeile.notiz ? <span className="block truncate text-sm" title={zeile.notiz}>„{zeile.notiz}“</span> : null}
           {zeile.waehlbar ? (
             <span className="flex items-center gap-1.5 text-sm text-accent">
               <ListChecks aria-hidden="true" className="size-4 shrink-0" />

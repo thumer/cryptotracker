@@ -6,15 +6,25 @@ using System.Web;
 namespace CryptoTracker.Infrastructure.Import;
 
 /// <summary>
-/// Antwortet anstelle von Binance mit erfundenen Daten, zum Ausprobieren und Testen. Es geht nichts hinaus.
+/// Antwortet anstelle der Börsen mit erfundenen Daten, zum Ausprobieren und Testen. Es geht nichts hinaus.
 /// Der Schlüssel „beispiel“ darf nur lesen, „handeln“ dürfte auch handeln; jeder andere ist unbekannt.
 /// </summary>
-public sealed class Beispielboerse : HttpMessageHandler
+public sealed partial class Beispielboerse : HttpMessageHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage anfrage, CancellationToken abbruch)
     {
         // Ein wenig Zeit, damit der Fortschritt zu sehen ist.
         await Task.Delay(15, abbruch);
+        return anfrage.RequestUri!.Host switch
+        {
+            "api.bitcoin.de" => BitcoinDe(anfrage),
+            "api.public.bitpanda.com" => Bitpanda(anfrage),
+            _ => Binance(anfrage)
+        };
+    }
+
+    private static HttpResponseMessage Binance(HttpRequestMessage anfrage)
+    {
         var pfad = anfrage.RequestUri!.AbsolutePath;
         var angaben = HttpUtility.ParseQueryString(anfrage.RequestUri.Query);
         if (pfad == "/api/v3/time")

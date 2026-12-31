@@ -7,21 +7,11 @@ using CryptoTracker.Application.Import;
 
 namespace CryptoTracker.Infrastructure.Import;
 
-/// <param name="Kontostand">Was Binance als Bestand am Spot-Konto nennt, samt flexiblem Sparen.</param>
-/// <param name="Original">Die unveränderten Antworten, zum Aufheben.</param>
-public sealed record Kontoabruf(IReadOnlyList<Fund> Funde, IReadOnlyDictionary<string, decimal> Kontostand, byte[] Original);
-
-/// <param name="Schritt">Was gerade geholt wird.</param>
-public sealed record Abrufstand(string Schritt, int Fertig, int Gesamt);
-
-/// <summary>Binance hat abgelehnt oder ist nicht erreichbar; der Text sagt, was zu tun ist.</summary>
-public sealed class Binancefehler(string text) : Exception(text);
-
 /// <summary>
 /// Liest ein Binance-Konto. Es gibt hier nur Abfragen (GET): nichts, was handelt, umbucht oder auszahlt.
 /// Ein Schlüssel, der mehr darf als lesen, wird gar nicht erst verwendet.
 /// </summary>
-public sealed class Binancekonto(HttpClient http, string schluessel, string geheimnis, TimeProvider uhr)
+public sealed class Binancekonto(HttpClient http, string schluessel, string geheimnis, TimeProvider uhr) : IBoersenkonto
 {
     private const string Adresse = "https://api.binance.com";
     private const int Hoechstens = 1000;
@@ -32,22 +22,19 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
     private readonly Dictionary<string, List<JsonElement>> _original = [];
     private TimeSpan? _abweichung;
 
-    /// <summary>Prüft, ob der Schlüssel gilt und wirklich nur lesen darf.</summary>
     public async Task PruefeRechteAsync(CancellationToken abbruch)
     {
         var rechte = await Hole("/sapi/v1/account/apiRestrictions", [], abbruch);
         if (rechte.TryGetProperty("enableReading", out var lesen) && !lesen.GetBoolean())
-            throw new Binancefehler("Dieser Schlüssel darf nicht lesen. Bitte auf Binance „Enable Reading“ anhaken.");
+            throw new Boersenfehler("Dieser Schlüssel darf nicht lesen. Bitte auf Binance „Enable Reading“ anhaken.");
         // Jedes weitere Recht zählt, auch eines, das es heute noch nicht gibt.
         var zuViel = rechte.EnumerateObject()
             .Where(r => (r.Name.StartsWith("enable", StringComparison.Ordinal) || r.Name.StartsWith("permits", StringComparison.Ordinal)) && r.Name is not ("enableReading" or "enableFixReadOnly") && r.Value.ValueKind == JsonValueKind.True)
             .Select(r => r.Name).ToList();
         if (zuViel.Count > 0)
-            throw new Binancefehler($"Dieser Schlüssel darf mehr als lesen ({string.Join(", ", zuViel)}). Bitte auf Binance alles außer „Enable Reading“ abwählen und es noch einmal versuchen.");
+            throw new Boersenfehler($"Dieser Schlüssel darf mehr als lesen ({string.Join(", ", zuViel)}). Bitte auf Binance alles außer „Enable Reading“ abwählen und es noch einmal versuchen.");
     }
 
-    /// <param name="ab">Ältere Bewegungen werden nicht geholt.</param>
-    /// <param name="coins">Coins, mit denen in diesem Konto schon gehandelt wurde.</param>
     public async Task<Kontoabruf> LiesAsync(DateTimeOffset ab, IEnumerable<string> coins, IProgress<Abrufstand> stand, CancellationToken abbruch)
     {
         await PruefeRechteAsync(abbruch);
@@ -123,9 +110,11 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
         }
     }
 
+    private static string? Adressfeld(JsonElement z) => z.TryGetProperty("address", out var a) ? a.GetString() : null;
+
     private static Fund Einzahlung(JsonElement z)
     {
-        var fund = Fund.Ein(AusMs(z, "insertTime"), Text(z, "coin"), Zahl(z, "amount"), Text(z, "txId"), null);
+        var fund = Fund.Ein(AusMs(z, "insertTime"), Text(z, "coin"), Zahl(z, "amount"), Text(z, "txId"), null).An(Adressfeld(z));
         return z.GetProperty("status").GetInt32() is 1 or 6 ? Geld(fund) : fund with { Vorbehalt = "Diese Einzahlung ist noch nicht gutgeschrieben." };
     }
 
@@ -133,7 +122,7 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
     {
         // Diese eine Zeit kommt als Text, in UTC.
         var zeit = DateTimeOffset.ParseExact(Text(z, "applyTime"), "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
-        var fund = Fund.Aus(zeit, Text(z, "coin"), Zahl(z, "amount"), Zahl(z, "transactionFee"), Text(z, "txId"), null);
+        var fund = Fund.Aus(zeit, Text(z, "coin"), Zahl(z, "amount"), Zahl(z, "transactionFee"), Text(z, "txId"), null).An(Adressfeld(z));
         return z.GetProperty("status").GetInt32() switch
         {
             6 => Geld(fund),
@@ -215,7 +204,7 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
             }
             // Zu viel für eine Antwort: dieselbe Zeit noch einmal in zwei Hälften.
             if (bis - von < TimeSpan.FromMinutes(1))
-                throw new Binancefehler($"Am {von:dd.MM.yyyy} gibt es zu viele Einträge für einen Abruf ({schritt}). Bitte für diese Zeit die Datei von Binance einlesen.");
+                throw new Boersenfehler($"Am {von:dd.MM.yyyy} gibt es zu viele Einträge für einen Abruf ({schritt}). Bitte für diese Zeit die Datei von Binance einlesen.");
             var mitte = DateTimeOffset.FromUnixTimeMilliseconds((von.ToUnixTimeMilliseconds() + bis.ToUnixTimeMilliseconds()) / 2);
             await Teil(von, mitte);
             await Teil(mitte.AddMilliseconds(1), bis);
@@ -244,7 +233,7 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
             }
             catch (HttpRequestException)
             {
-                throw new Binancefehler("Binance ist nicht erreichbar. Besteht eine Verbindung ins Internet?");
+                throw new Boersenfehler("Binance ist nicht erreichbar. Besteht eine Verbindung ins Internet?");
             }
             using (antwort)
             {
@@ -279,7 +268,7 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
     private async Task<TimeSpan> AbweichungAsync(CancellationToken abbruch)
         => AusMs(await Hole("/api/v3/time", [], abbruch, unterschrieben: false), "serverTime") - uhr.GetUtcNow();
 
-    private static Binancefehler Fehler(HttpStatusCode status, string text)
+    private static Boersenfehler Fehler(HttpStatusCode status, string text)
     {
         var code = 0;
         try
@@ -292,7 +281,7 @@ public sealed class Binancekonto(HttpClient http, string schluessel, string gehe
         {
             // Keine Antwort der Schnittstelle, etwa eine Sperrseite.
         }
-        return new Binancefehler(code switch
+        return new Boersenfehler(code switch
         {
             -2008 or -2014 or -2015 => "Binance nimmt diesen Schlüssel nicht an. Ist er vollständig, noch gültig und nicht auf eine andere IP-Adresse beschränkt?",
             -1022 => "Der geheime Schlüssel passt nicht zum API-Schlüssel. Bitte beide noch einmal kopieren.",

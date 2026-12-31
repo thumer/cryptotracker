@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRightLeft, CircleHelp, Coins, Gift, HandCoins, LogOut, MapPin, MoveRight, ShoppingCart, UserRound, X, type LucideIcon } from 'lucide-react'
+import { ArrowRightLeft, CircleHelp, Coins, Gift, HandCoins, Link2, LogOut, MapPin, MoveRight, ShoppingCart, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Fadenschritt, Flussbild as Bild, Station, StationArt } from '../api/typen.ts'
+import type { Fadenschritt, Herkunft, Flussbild as Bild, Station, StationArt } from '../api/typen.ts'
 import { CoinName, TopfMarke } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
 import { cx } from '../ui/cx.ts'
 import { anzahl, datum, euro, menge, mengeKurz, zeitraum } from '../ui/format.ts'
 import { band, kastenbreite, ohneWinzige, ordneAn } from './anordnung.ts'
-import { stationTitel } from './texte.ts'
+import { Angaben } from './Angaben.tsx'
+import { artZweck, stationTitel } from './texte.ts'
 
 const zeichen: Record<StationArt, LucideIcon> = {
   Kauf: ShoppingCart, Zugang: Gift, Unbelegt: CircleHelp, Tausch: ArrowRightLeft, Transfer: MoveRight,
@@ -16,16 +17,16 @@ const zeichen: Record<StationArt, LucideIcon> = {
 
 /** Bei Kauf und Ziel steht dazu, wie viele Euro darin stecken. */
 const zeigtEuro = (s: Station) => (s.art === 'Kauf' || s.art === 'Heute' || s.art === 'Verkauf' || s.art === 'Zahlung') && s.einstand > 0
-const kastenhoehe = (s: Station) => (zeigtEuro(s) ? 112 : 92)
+const kastenhoehe = (s: Station) => (zeigtEuro(s) ? 112 : 92) + (artZweck(s.art, s.person) ? 18 : 0)
 const rand = 12
 
 type Auswahl = { art: 'station'; id: string } | { art: 'faden'; nummer: number } | null
 
 /**
- * Der Weg als Bild: links der Kauf, rechts das Ziel. Jeder Faden sind dieselben Coins von Anfang bis Ende,
+ * Der Weg als Bild: links der Kauf, rechts das Ziel. Bei einem Vorgang (`hier`) geht es nach ihm bis heute weiter. Jeder Faden sind dieselben Coins von Anfang bis Ende,
  * so breit wie die eingesetzten Euro und in der Farbe des Coins, in dem sie gerade stecken.
  */
-export function Flussbild({ bild: ganz }: { bild: Bild }) {
+export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: Herkunft['angaben']; hier: string | undefined }) {
   const [vollstaendig, setVollstaendig] = useState(false)
   const kurz = useMemo(() => ohneWinzige(ganz), [ganz])
   const bild = vollstaendig ? ganz : kurz.bild
@@ -66,6 +67,7 @@ export function Flussbild({ bild: ganz }: { bild: Bild }) {
           <CoinName key={s} symbol={s} />
         ))}
         <span>Je breiter der Faden, desto mehr Euro stecken darin.</span>
+        {hier ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-3.5 rounded-sm border-2 border-accent bg-accent-soft" />Dieser Vorgang</span> : null}
         {kurz.weggelassen > 0 ? (
           <button type="button" onClick={() => { setVollstaendig(!vollstaendig); setFest(null); setZeiger(null) }} className="min-h-8 rounded-control text-accent underline underline-offset-3 hover:text-accent-hover">
             {vollstaendig ? 'Sehr kleine Wege weglassen' : `${anzahl(kurz.weggelassen, 'sehr kleiner Weg', 'sehr kleine Wege')} (zusammen ${euro(kurz.einstand)}) einblenden`}
@@ -100,7 +102,7 @@ export function Flussbild({ bild: ganz }: { bild: Bild }) {
           </svg>
           {plan.kaesten.map(({ station, x, y, hoehe }) => (
             <Kasten
-              key={station.id} station={station} blass={helleStationen !== null && !helleStationen.has(station.id)} gewaehlt={fest === station.id}
+              key={station.id} station={station} hier={hier !== undefined && station.vorgaenge.includes(hier)} zumNachsehen={station.vorgaenge.some((v) => angaben[v]?.links.length || angaben[v]?.empfaenger)} blass={helleStationen !== null && !helleStationen.has(station.id)} gewaehlt={fest === station.id}
               ort={{ left: x + rand, top: y + rand, width: kastenbreite, height: hoehe }}
               onZeiger={(an) => setZeiger(an ? { art: 'station', id: station.id } : null)} onWahl={() => setFest(fest === station.id ? null : station.id)}
             />
@@ -118,17 +120,19 @@ export function Flussbild({ bild: ganz }: { bild: Bild }) {
             . {faden.topf}, steuerlich angeschafft am {datum(faden.angeschafft)}.
           </p>
         ) : gewaehlt ? (
-          <Einzelheiten key={gewaehlt.id} station={gewaehlt} schritte={schritteIn(ganz, gewaehlt.id)} onZu={() => setFest(null)} />
+          <Einzelheiten key={gewaehlt.id} angaben={angaben} station={gewaehlt} schritte={schritteIn(ganz, gewaehlt.id)} onZu={() => setFest(null)} />
         ) : (
-          <p className="text-ink-muted">Auf einen Kasten klicken: Dann leuchten nur seine Coins, und die Buchungen dahinter erscheinen hier.</p>
+          <p className="text-ink-muted">Auf einen Kasten klicken: Dann leuchten nur seine Coins, und hier erscheinen die Buchungen dahinter, mit Link zur Überweisung und zur Adresse, wo es sie gibt.</p>
         )}
       </div>
     </div>
   )
 }
 
-function Kasten({ station, ort, blass, gewaehlt, onZeiger, onWahl }: {
+function Kasten({ station, hier, zumNachsehen, ort, blass, gewaehlt, onZeiger, onWahl }: {
   station: Station
+  hier: boolean
+  zumNachsehen: boolean
   ort: { left: number; top: number; width: number; height: number }
   blass: boolean
   gewaehlt: boolean
@@ -142,15 +146,18 @@ function Kasten({ station, ort, blass, gewaehlt, onZeiger, onWahl }: {
       type="button" aria-pressed={gewaehlt} onClick={onWahl} style={ort}
       onPointerEnter={(e) => e.pointerType === 'mouse' && onZeiger(true)} onPointerLeave={() => onZeiger(false)}
       className={cx(
-        'absolute flex flex-col justify-center rounded-card border bg-surface px-3 text-left text-sm shadow-sm transition-opacity',
-        gewaehlt ? 'border-accent ring-2 ring-accent' : ziel ? 'border-ink-muted' : 'border-line-strong hover:border-ink-muted',
+        'absolute flex flex-col justify-center rounded-card border px-3 text-left text-sm shadow-sm transition-opacity', hier ? 'bg-accent-soft' : 'bg-surface',
+        gewaehlt ? 'border-accent ring-2 ring-accent' : hier ? 'border-2 border-accent' : ziel ? 'border-ink-muted' : 'border-line-strong hover:border-ink-muted',
         blass && 'opacity-35',
       )}
     >
       <span className="flex items-center gap-1.5 text-ink-muted">
         <Zeichen aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="truncate">{stationTitel(station)}</span>
+        {hier ? <span className="sr-only">, dieser Vorgang</span> : null}
+        {zumNachsehen ? <><Link2 aria-hidden="true" className="ml-auto size-3.5 shrink-0" /><span className="sr-only">, mit Link zur Blockchain</span></> : null}
       </span>
+      {artZweck(station.art, station.person) ? <span className="truncate text-[0.8125rem] text-ink-muted">{artZweck(station.art, station.person)}</span> : null}
       <span className="flex items-center gap-1.5 text-base font-semibold tabular-nums">
         {mengeKurz(station.menge)} <CoinName symbol={station.symbol} />
       </span>
@@ -180,25 +187,27 @@ function schritteIn(bild: Bild, stationId: string): Buchung[] {
   return [...je.values()].sort((a, b) => a.tag.localeCompare(b.tag))
 }
 
-function Einzelheiten({ station, schritte, onZu }: { station: Station; schritte: Buchung[]; onZu: () => void }) {
+function Einzelheiten({ station, schritte, angaben, onZu }: { station: Station; schritte: Buchung[]; angaben: Herkunft['angaben']; onZu: () => void }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-2">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">{stationTitel(station)}</span>
+          {artZweck(station.art, station.person) ? <span className="text-ink-muted">{artZweck(station.art, station.person)}</span> : null}
           <span className="tabular-nums">
             {menge(station.menge)} {station.symbol}
           </span>
           <TopfMarke topf={station.topf} />
           {station.einstand > 0 ? <span className="text-ink-muted tabular-nums">{euro(station.einstand)} eingesetzt</span> : null}
         </p>
-        <ul className="flex flex-wrap gap-x-5 gap-y-1">
+        <ul className="flex flex-wrap gap-x-8 gap-y-2">
           {schritte.map((s) =>
             s.vorgangId ? (
               <li key={s.vorgangId}>
                 <Link to="/vorgaenge/$id" params={{ id: s.vorgangId }} className="inline-flex min-h-8 items-center tabular-nums">
                   {datum(s.tag)}: {menge(s.menge)} {s.symbol}
                 </Link>
+                <Angaben angabe={angaben[s.vorgangId]} />
               </li>
             ) : null,
           )}

@@ -9,10 +9,11 @@ public sealed record Handelszeile(
     string NachSymbol, decimal NachMenge, decimal NachGebuehr, string? FremdSymbol = null, decimal FremdGebuehr = 0m);
 
 /// <summary>Ein- oder Ausgang; die Menge ist brutto, also samt Gebühr.</summary>
+/// <param name="Adresse">Wohin die Coins gingen, auch bei einem Eingang: Dort nennen die Börsen ihre eigene Einzahlungsadresse.</param>
 /// <param name="Einstufung">Beim Einlesen aus dem Text der Börse erkannt. Eine Entscheidung der Person geht vor.</param>
 public sealed record Transaktionszeile(
     int Id, DateTimeOffset Zeit, string Wallet, bool Eingang, string Symbol, decimal Menge, decimal Gebuehr,
-    string? TransactionId = null, int? GegenId = null, string? Kommentar = null, Einstufung? Einstufung = null)
+    string? TransactionId = null, int? GegenId = null, string? Kommentar = null, Einstufung? Einstufung = null, string? Adresse = null)
 {
     public decimal Netto => Menge - Gebuehr;
 }

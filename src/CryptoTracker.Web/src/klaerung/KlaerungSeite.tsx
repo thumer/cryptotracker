@@ -3,9 +3,11 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight, CircleCheck, StickyNote } from 'lucide-react'
 import { useState } from 'react'
 import { holeKurse, importAbfrage, klaerungAbfrage, ordneEin } from '../api/abfragen.ts'
-import type { Einordnung, Einstufung, KlaerungArt, Klaerpunkt } from '../api/typen.ts'
+import type { Einordnung, KlaerungArt, Klaerpunkt } from '../api/typen.ts'
 import { Auswahl, CoinName, Fehler, Karte, Knopf, Laedt } from '../ui/Bausteine.tsx'
 import { anzahl, datum, euro, menge } from '../ui/format.ts'
+import { ausWahl, einstufungen, verwendungen } from './einstufungen.ts'
+import { OffeneWege } from './OffeneWege.tsx'
 
 const erklaerung: Record<KlaerungArt, { titel: string; text: string }> = {
   NichtEingeordnet: { titel: 'Noch nicht eingeordnet', text: 'Es ist nicht klar, was das war: Kauf, Geschenk, Zahlung oder ein eigenes Wallet.' },
@@ -21,8 +23,8 @@ export function KlaerungSeite() {
   const abfrage = useQuery(klaerungAbfrage)
   if (abfrage.isPending) return <Laedt />
   if (abfrage.isError) return <Fehler fehler={abfrage.error} />
-  const { notizen, offen, erledigt, fehlendeKurse, eingeordnet } = abfrage.data
-  const nichts = notizen.length + offen.length + fehlendeKurse.length === 0
+  const { notizen, offen, erledigt, fehlendeKurse, eingeordnet, offeneWege } = abfrage.data
+  const nichts = notizen.length + offen.length + offeneWege.length + fehlendeKurse.length === 0
 
   return (
     <div className="grid max-w-4xl gap-8">
@@ -48,6 +50,8 @@ export function KlaerungSeite() {
           ))}
         </section>
       ) : null}
+
+      {offeneWege.length > 0 ? <OffeneWege wege={offeneWege} /> : null}
 
       {offen.length > 0 ? (
         <section className="grid gap-3">
@@ -93,29 +97,19 @@ function FehlendeKurse({ kurse }: { kurse: string[] }) {
   )
 }
 
-const einstufungen: Record<Einstufung, string> = {
-  Zahlung: 'Damit bezahlt', Geschenk: 'Verschenkt', Verloren: 'Verloren', Gebuehr: 'Netzwerkgebühr', Unbekannt: 'Weiß ich nicht mehr',
-  OhneKosten: 'Staking, Airdrop oder Fork', LaufendeEinkunft: 'Zinsen', Unbelegt: 'Weiß ich nicht mehr', Ignorieren: 'Zählt nicht',
-}
-const moeglich = (eingang: boolean): Einstufung[] => (eingang ? ['OhneKosten', 'LaufendeEinkunft', 'Unbelegt'] : ['Zahlung', 'Geschenk', 'Gebuehr', 'Verloren', 'Unbekannt'])
-
 /** Legt fest, was ein Ein- oder Ausgang war: eine Überweisung zwischen eigenen Wallets oder etwas anderes. */
 function Einordnen({ punkt }: { punkt: Klaerpunkt }) {
   const wallets = useQuery(importAbfrage)
   const [wahl, setWahl] = useState('')
   const speichern = useMutation({
-    mutationFn: () => ordneEin(punkt.vorgangId, wahl.startsWith('w:') ? { gegenwallet: wahl.slice(2) } : { einstufung: wahl as Einstufung }),
+    mutationFn: () => ordneEin(punkt.vorgangId, ausWahl(wahl)),
   })
   const eingang = punkt.eingang === true
   const eigene = (wallets.data?.wallets ?? []).filter((w) => w.person !== punkt.person || w.anzeige !== punkt.walletname)
   return (
     <form className="grid gap-3 px-4 pb-4 sm:flex sm:flex-wrap sm:items-end sm:px-5" onSubmit={(e) => { e.preventDefault(); speichern.mutate() }}>
       <div className="min-w-0 sm:w-96">
-        <Auswahl titel={eingang ? 'Woher kam das?' : 'Wohin ging das?'} wert={wahl} onWahl={setWahl}
-          wahl={[
-            { wert: '', text: 'Bitte wählen' }, ...moeglich(eingang).map((e) => ({ wert: e, text: einstufungen[e] })),
-            ...eigene.map((w) => ({ wert: `w:${w.name}`, text: `${eingang ? 'Von' : 'An'} ${w.anzeige} (${w.person})` })),
-          ]} />
+        <Auswahl titel={eingang ? 'Woher kam das?' : 'Wohin ging das?'} wert={wahl} onWahl={setWahl} wahl={verwendungen(eingang, eigene)} />
       </div>
       <Knopf type="submit" disabled={wahl === '' || speichern.isPending}>Festlegen</Knopf>
       {speichern.isError ? <div className="w-full"><Fehler fehler={speichern.error} /></div> : null}

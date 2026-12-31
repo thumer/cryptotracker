@@ -29,8 +29,9 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
         public DateOnly Tag { get; } = Steuerregeln.Tag(Block.Zeit);
     }
 
-    /// <param name="heute">Letzter Tag für einen Bestand; <c>null</c>, wenn der Weg mit einem Vorgang endet.</param>
-    public static Flussbild Erstelle(Weg weg, Walletnamen namen, DateOnly? heute)
+    /// <param name="heute">Letzter Tag für alles, was noch da ist; <c>null</c>, wenn der Weg mit einem Vorgang endet.</param>
+    /// <param name="vomAnfang">Zählt die Spalten ab dem Kauf statt ab dem Ziel. So bleibt ein Vorgang ein einziger Kasten, auch wenn seine Coins verschieden weit gingen.</param>
+    public static Flussbild Erstelle(Weg weg, Walletnamen namen, DateOnly? heute, bool vomAnfang = false)
     {
         if (weg.Bloecke.Count == 0)
             return new Flussbild([], []);
@@ -40,17 +41,19 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
 
         // Vom Ziel aus gezählt: Alles endet rechts in derselben Spalte, und jeder Vorgänger steht weiter links.
         var abstand = new Dictionary<string, int>();
+        var tiefe = new Dictionary<string, int>();
         foreach (var faden in weg.Faeden)
             for (var i = 0; i < faden.Schritte.Count; i++)
             {
                 var id = faden.Schritte[i].PostenId;
+                tiefe[id] = i;
                 abstand[id] = Math.Max(abstand.GetValueOrDefault(id), faden.Schritte.Count - 1 - i);
             }
         var letzte = abstand.Values.Max();
 
         var stationVon = new Dictionary<string, string>();
         var stationen = new List<Station>();
-        foreach (var spalte in knoten.Values.GroupBy(k => letzte - abstand[k.Block.PostenId]).OrderBy(g => g.Key))
+        foreach (var spalte in knoten.Values.GroupBy(k => vomAnfang ? tiefe[k.Block.PostenId] : letzte - abstand[k.Block.PostenId]).OrderBy(g => g.Key))
         {
             var nummer = 0;
             foreach (var gruppe in Gruppiere(spalte.ToList()).OrderBy(g => g.Min(k => k.Block.Zeit)).ThenBy(g => g[0].Block.PostenId, StringComparer.Ordinal))
@@ -67,7 +70,8 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
         }
 
         var ziele = new Dictionary<string, Station>();
-        var faeden = weg.Faeden.Select((faden, i) =>
+        var zielstufe = Zielstufe(weg, knoten);
+        var faeden = weg.Faeden.Select(faden =>
         {
             var schritte = faden.Schritte.Select(s =>
             {
@@ -76,11 +80,16 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
             }).ToList();
             var ziel = knoten[faden.Schritte[^1].PostenId];
             var menge = faden.Schritte[^1].Menge;
-            if (Zielschritt(weg, faden, i, ziel, menge, heute) is { } ende)
+            if (Zielschritt(faden, ziel, menge, heute, zielstufe) is { } ende)
             {
                 schritte.Add(ende);
                 ziele[ende.StationId] = ziele.TryGetValue(ende.StationId, out var z)
-                    ? z with { Menge = z.Menge + menge, Einstand = z.Einstand + faden.Einstand, Topf = z.Topf == ziel.Block.Topf ? z.Topf : null }
+                    ? z with
+                    {
+                        Menge = z.Menge + menge, Einstand = z.Einstand + faden.Einstand, Topf = z.Topf == ziel.Block.Topf ? z.Topf : null,
+                        Von = ende.Tag < z.Von ? ende.Tag : z.Von, Bis = ende.Tag > z.Bis ? ende.Tag : z.Bis,
+                        Vorgaenge = ende.VorgangId is { } w && !z.Vorgaenge.Contains(w) ? [.. z.Vorgaenge, w] : z.Vorgaenge
+                    }
                     : new Station(ende.StationId, letzte + 1, ende.Art, ende.Tag, ende.Tag, ende.Walletname, ende.Person, ende.Symbol, menge,
                         faden.Einstand, ziel.Block.Topf, ende.VorgangId is { } v ? [v] : []);
             }
@@ -91,20 +100,35 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
         return new Flussbild(stationen, faeden);
     }
 
-    private static Fadenschritt? Zielschritt(Weg weg, WegFaden faden, int nummer, Knoten ziel, decimal menge, DateOnly? heute)
+    private static Fadenschritt? Zielschritt(WegFaden faden, Knoten ziel, decimal menge, DateOnly? heute, Func<WegEnde, object> stufe)
     {
-        if (heute is { } tag)
-            return new Fadenschritt("ziel", StationArt.Heute, tag, null, ziel.Walletname, ziel.Person, ziel.Block.Symbol, menge);
-        var ende = weg.Enden.FirstOrDefault(e => e.PostenId == faden.Schritte[^1].PostenId);
-        if (ende is null)
-            return null;
-        var art = ende.Art switch
-        {
-            BewegungArt.Verkauf => StationArt.Verkauf,
-            BewegungArt.Zahlung => StationArt.Zahlung,
-            _ => StationArt.Abgang
-        };
-        return new Fadenschritt("ziel", art, Steuerregeln.Tag(ende.Zeit), ende.VorgangId, ziel.Walletname, ziel.Person, ziel.Block.Symbol, menge);
+        var ort = $"{ziel.Block.Wallet}-{ziel.Block.Symbol}";
+        if (faden.Ende is not { } ende)
+            return heute is { } tag ? new Fadenschritt($"ziel-heute-{ort}", StationArt.Heute, tag, null, ziel.Walletname, ziel.Person, ziel.Block.Symbol, menge) : null;
+        return new Fadenschritt($"ziel-{Art(ende)}-{ort}-{stufe(ende)}", Art(ende), Steuerregeln.Tag(ende.Zeit), ende.VorgangId, ziel.Walletname, ziel.Person, ziel.Block.Symbol, menge);
+    }
+
+    private static StationArt Art(WegEnde ende) => ende.Art switch
+    {
+        BewegungArt.Verkauf => StationArt.Verkauf,
+        BewegungArt.Zahlung => StationArt.Zahlung,
+        _ => StationArt.Abgang
+    };
+
+    /// <summary>Viele Enden werden wie die anderen Kästen nur so weit zusammengefasst wie nötig.</summary>
+    private static Func<WegEnde, object> Zielstufe(Weg weg, Dictionary<string, Knoten> knoten)
+    {
+        Func<WegEnde, object>[] stufen =
+        [
+            e => e.VorgangId,
+            e => Steuerregeln.Tag(e.Zeit).DayNumber,
+            e => $"{Steuerregeln.Tag(e.Zeit):yyyy-MM}",
+            e => Steuerregeln.Tag(e.Zeit).Year
+        ];
+        foreach (var stufe in stufen)
+            if (weg.Enden.Select(e => (Art(e), knoten[e.PostenId].Block.Wallet, knoten[e.PostenId].Block.Symbol, stufe(e))).Distinct().Count() <= HoechstensJeSpalte)
+                return stufe;
+        return _ => "alle";
     }
 
     private static StationArt Art(WegBlock block, Dictionary<string, WegBlock> bloecke, Walletnamen namen) => block.Art switch

@@ -32,6 +32,9 @@ public sealed record Fund(Handelszeile? Handel, Transaktionszeile? Bewegung, str
         return new Fund(new Handelszeile(0, zeit, "", von, vonMenge, vonGebuehr, nach, nachMenge + (nachOhneGebuehr ? nachGebuehr : 0m), nachGebuehr, fremd, fremdGebuehr), null, null, vorbehalt);
     }
 
+    /// <param name="adresse">Wohin die Coins gingen; ohne Angabe bleibt alles, wie es ist.</param>
+    public Fund An(string? adresse) => Bewegung is { } b && Leer(adresse) is { } a ? this with { Bewegung = b with { Adresse = a } } : this;
+
     /// <param name="netto">Bei einem Ausgang das, was beim Empfänger ankommt; die Gebühr kommt dazu.</param>
     public static Fund Ein(DateTimeOffset zeit, string coin, decimal netto, string? hash, string? kommentar, Einstufung? einstufung = null)
         => new(null, new Transaktionszeile(0, zeit, "", true, coin, netto, 0m, Leer(hash), null, Leer(kommentar), einstufung));

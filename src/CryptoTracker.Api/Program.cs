@@ -38,11 +38,13 @@ builder.Services.AddSingleton<INachweisschreiber, Nachweisschreiber>();
 builder.Services.AddSingleton<Finanzamt>();
 builder.Services.AddSingleton<IDateileser, Dateileser>();
 builder.Services.AddSingleton<Importdienst>();
-builder.Services.AddSingleton<Binanceabruf>();
+builder.Services.AddSingleton<Standdienst>();
+builder.Services.AddSingleton<Boersenabruf>();
 builder.Services.AddSingleton<Sicherungsdienst>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Assistent:Kosten").Get<Assistentkosten>() ?? new Assistentkosten());
 builder.Services.AddSingleton<Assistentwerkzeuge>();
 builder.Services.AddSingleton<Assistentdienst>();
+builder.Services.AddSingleton<Bildleser>();
 
 if (mitAnmeldung)
 {

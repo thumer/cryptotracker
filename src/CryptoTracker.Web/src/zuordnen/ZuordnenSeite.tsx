@@ -8,7 +8,7 @@ import { eingabefeld, Fehler, Hinweis, Karte, Knopf, Laedt, TopfMarke } from '..
 import { cx } from '../ui/cx.ts'
 import { anzahl, datum, datumUhrzeit, euro, menge } from '../ui/format.ts'
 import { useVerzoegert } from '../ui/verzoegert.ts'
-import { artText } from '../vorgaenge/texte.ts'
+import { artMitZweck } from '../vorgaenge/texte.ts'
 import { ausPosten, dieselbe, offen, teile } from './auswahl.ts'
 import { PostenAuswahl } from './PostenAuswahl.tsx'
 
@@ -59,7 +59,7 @@ function Formular({ daten }: { daten: Zuordnung }) {
         </Link>
         <h1 className="mt-1">Welche Coins gingen weg?</h1>
         <p className="mt-1.5 text-ink-muted">
-          {artText[vorgang.art]} am {datum(vorgang.tag)}: <span className="font-medium text-ink tabular-nums">{menge(gesucht)} {symbol}</span>, {vorgang.person}: {vorgang.walletname}
+          {artMitZweck(vorgang.art)} am {datum(vorgang.tag)}: <span className="font-medium text-ink tabular-nums">{menge(gesucht)} {symbol}</span>, {vorgang.person}: {vorgang.walletname}
           {vorgang.nachWalletname ? ` → ${vorgang.nachWalletname}` : null}
         </p>
       </div>
@@ -150,7 +150,7 @@ function Wirkungsliste({ wirkung, geaendert, blass }: { wirkung: Wirkung; geaend
         <Hinweis art="warnung">
           <p>{anzahl(passtNichtMehr.length, 'spätere Festlegung passt', 'spätere Festlegungen passen')} dann nicht mehr und {passtNichtMehr.length === 1 ? 'steht' : 'stehen'} unter „Zu klären“:</p>
           <ul className="mt-1 list-inside list-disc">
-            {passtNichtMehr.map((z) => <li key={z.id}>{artText[z.art]} am {datum(z.tag)}</li>)}
+            {passtNichtMehr.map((z) => <li key={z.id}>{artMitZweck(z.art)} am {datum(z.tag)}</li>)}
           </ul>
         </Hinweis>
       ) : null}

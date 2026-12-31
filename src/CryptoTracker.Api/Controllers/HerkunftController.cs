@@ -15,8 +15,8 @@ public sealed class HerkunftController(IGrundlagenquelle quelle, IKursquelle kur
             ? antwort
             : NotFound();
 
-    /// <summary>Der Weg genau der Coins, die mit diesem Vorgang gegangen oder gekommen sind.</summary>
+    /// <summary>Der Weg genau der Coins, die mit diesem Vorgang gegangen oder gekommen sind, und was bis heute aus ihnen wurde.</summary>
     [HttpGet("vorgang/{id}", Name = "GetHerkunftVorgang")]
     public ActionResult<Herkunftsantwort> GetVorgang(string id)
-        => Herkunftsauskunft.ZumVorgang(quelle.Lade(), id) is { } antwort ? antwort : NotFound();
+        => Herkunftsauskunft.ZumVorgang(quelle.Lade(), id, Steuerregeln.Tag(uhr.GetUtcNow())) is { } antwort ? antwort : NotFound();
 }

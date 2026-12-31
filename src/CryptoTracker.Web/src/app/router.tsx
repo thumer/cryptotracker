@@ -7,6 +7,7 @@ import { JahrSeite } from '../finanzamt/JahrSeite.tsx'
 import { BestandHerkunftSeite, VorgangSeite } from '../herkunft/HerkunftSeiten.tsx'
 import { ImportSeite } from '../import/ImportSeite.tsx'
 import { ZeitraeumeSeite } from '../import/ZeitraeumeSeite.tsx'
+import { StaendeSeite } from '../staende/StaendeSeite.tsx'
 import { AccountPage } from '../konto/pages/AccountPage.tsx'
 import { UsersPage } from '../konto/pages/UsersPage.tsx'
 import { KlaerungSeite } from '../klaerung/KlaerungSeite.tsx'
@@ -26,6 +27,7 @@ export interface Vorgangssuche {
   art?: Filterart
   coin?: string
   jahr?: string
+  suche?: string
 }
 
 const wurzel = createRootRoute({ component: Rahmen, notFoundComponent: () => <p className="py-16 text-center">Diese Seite gibt es nicht.</p> })
@@ -56,6 +58,7 @@ const vorgaenge = createRoute({
     art: filterarten.find((a) => a === suche['art']),
     coin: text(suche['coin']),
     jahr: text(suche['jahr']),
+    suche: text(suche['suche']),
     waehlbar: suche['waehlbar'] === true || undefined,
     blockchain: suche['blockchain'] === true || undefined,
   }),
@@ -95,6 +98,13 @@ const zeitraeume = createRoute({
   component: ZeitraeumeSeite,
 })
 
+const staende = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/staende',
+  validateSearch: (suche: Record<string, unknown>): { wallet?: string } => ({ wallet: text(suche['wallet']) }),
+  component: StaendeSeite,
+})
+
 const assistent = createRoute({
   getParentRoute: () => wurzel,
   path: '/assistent',
@@ -102,7 +112,7 @@ const assistent = createRoute({
   component: AssistentSeite,
 })
 
-export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, zeitraeume, assistent, meinZugang, zugaenge]), scrollRestoration: true })
+export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, zeitraeume, staende, assistent, meinZugang, zugaenge]), scrollRestoration: true })
 
 declare module '@tanstack/react-router' {
   interface Register {

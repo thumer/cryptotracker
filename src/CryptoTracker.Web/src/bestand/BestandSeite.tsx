@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ChevronRight, Download, MessagesSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { bestandAbfrage } from '../api/abfragen.ts'
-import type { Coin, Personenbestand, Platz, Topfsumme } from '../api/typen.ts'
+import { bestandAbfrage, staendeAbfrage } from '../api/abfragen.ts'
+import type { Coin, Personenbestand, Platz, Topfsumme, Walletstaende } from '../api/typen.ts'
+import { Standmarke } from '../staende/StaendeSeite.tsx'
 import { CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
 import { cx } from '../ui/cx.ts'
@@ -143,19 +144,21 @@ function Reste({ titel, offen, className, children }: { titel: string; offen?: b
 function Wallets({ wallets }: { wallets: Walletbestand[] }) {
   const gross = wallets.filter((w) => w.plaetze.length > 0)
   const klein = wallets.filter((w) => w.plaetze.length === 0)
+  const staende = useQuery(staendeAbfrage).data?.wallets
+  const karte = (w: Walletbestand) => <WalletKarte key={w.wallet} wallet={w} pruefung={staende?.find((s) => s.wallet === w.wallet)} />
   return (
     <>
-      <div className="grid gap-4">{gross.map((w) => <WalletKarte key={w.wallet} wallet={w} />)}</div>
+      <div className="grid gap-4">{gross.map(karte)}</div>
       {klein.length > 0 ? (
         <Reste titel={`${anzahl(klein.length, 'Wallet', 'Wallets')} nur mit kleinen Resten unter ${kleinBis} € oder ohne Kurs`} offen={gross.length === 0}>
-          <div className="mt-2 grid gap-4">{klein.map((w) => <WalletKarte key={w.wallet} wallet={w} />)}</div>
+          <div className="mt-2 grid gap-4">{klein.map(karte)}</div>
         </Reste>
       ) : null}
     </>
   )
 }
 
-function WalletKarte({ wallet: w }: { wallet: Walletbestand }) {
+function WalletKarte({ wallet: w, pruefung }: { wallet: Walletbestand; pruefung: Walletstaende | undefined }) {
   const zeilen = (plaetze: Walletplatz[]) => (
     <ul>
       {plaetze.map(({ symbol, platz }) => (
@@ -172,6 +175,13 @@ function WalletKarte({ wallet: w }: { wallet: Walletbestand }) {
         </h2>
         <p className="text-xl font-semibold tabular-nums">{w.wert === null ? <span className="text-base font-normal text-ink-muted">kein Kurs</span> : euro(w.wert)}</p>
         {w.wert !== null && w.ohneKurs.length > 0 ? <p className="w-full text-sm text-ink-muted">Ohne Kurs und nicht im Wert: {w.ohneKurs.join(', ')}</p> : null}
+        {pruefung ? (
+          <div className="-mb-1.5 w-full">
+            <Link to="/staende" search={{ wallet: w.wallet }} className="inline-flex min-h-9 items-center gap-1 no-underline hover:underline">
+              <Standmarke stand={pruefung.staende[0]} /><ChevronRight aria-hidden="true" className="size-4 text-ink-faint" />
+            </Link>
+          </div>
+        ) : null}
       </div>
       {w.plaetze.length === 0 ? zeilen(w.reste) : zeilen(w.plaetze)}
       {w.plaetze.length > 0 && w.reste.length > 0 ? (

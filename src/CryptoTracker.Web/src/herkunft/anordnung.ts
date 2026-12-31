@@ -214,14 +214,17 @@ const winzig = 0.005
 export function ohneWinzige(bild: Flussbild): { bild: Flussbild; weggelassen: number; einstand: number } {
   const euro = bild.faeden.reduce((s, f) => s + f.einstand, 0)
   const ziel = (f: Flussbild['faeden'][number]) => f.schritte.at(-1)!.menge
+  // Mengen verschiedener Coins lassen sich nicht vergleichen; dann zählen nur die Euro.
+  const einCoin = new Set(bild.faeden.map((f) => f.schritte.at(-1)!.symbol)).size === 1
   const coins = bild.faeden.reduce((s, f) => s + ziel(f), 0)
-  const faeden = bild.faeden.filter((f) => f.einstand >= euro * winzig && euro > 0 ? true : ziel(f) >= coins * winzig)
+  const faeden = bild.faeden.filter((f) => f.einstand >= euro * winzig && euro > 0 ? true : (einCoin || euro === 0) && ziel(f) >= coins * winzig)
   if (faeden.length === 0 || faeden.length === bild.faeden.length) return { bild, weggelassen: 0, einstand: 0 }
   const benutzt = new Set(faeden.flatMap((f) => f.schritte.map((s) => s.stationId)))
   const stationen = bild.stationen.filter((s) => benutzt.has(s.id))
-  const erste = Math.min(...stationen.map((s) => s.spalte))
+  // Auch in der Mitte kann eine Spalte leer geworden sein.
+  const spalten = [...new Set(stationen.map((s) => s.spalte))].sort((a, b) => a - b)
   return {
-    bild: { stationen: stationen.map((s) => ({ ...s, spalte: s.spalte - erste })), faeden },
+    bild: { stationen: stationen.map((s) => ({ ...s, spalte: spalten.indexOf(s.spalte) })), faeden },
     weggelassen: bild.faeden.length - faeden.length,
     einstand: euro - faeden.reduce((s, f) => s + f.einstand, 0),
   }

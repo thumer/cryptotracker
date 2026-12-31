@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CryptoTracker.Application.Import;
 using FluentAssertions;
 
 namespace CryptoTracker.Tests.Import;
@@ -9,7 +10,7 @@ namespace CryptoTracker.Tests.Import;
 /// <summary>Läuft auf den erfundenen Beispieldaten; Binance ist dort durch eine erfundene Börse ersetzt.</summary>
 public class ImportApiTests
 {
-    private const string Binance = "/api/import/binance/anna_binance";
+    private const string Binance = "/api/import/boerse/anna_binance";
 
     private static HttpClient Client(bool mitKopf = true)
     {
@@ -90,7 +91,39 @@ public class ImportApiTests
         (await client.GetFromJsonAsync<JsonElement>(Binance)).GetProperty("schluesselSeit").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
+    [Theory]
+    [InlineData("anna_marktplatz", "bitcoin.de", "beispiel", "BTC", 0.1198)]
+    [InlineData("bert_broker", "Bitpanda", null, "SOL", 1.054)]
+    public async Task WeitereBoersen_VomSchluesselBisZumGeprueftenStand(string wallet, string boerse, string? schluessel, string coin, double echt)
+    {
+        var client = Client();
+        var pfad = $"/api/import/boerse/{wallet}";
+        (await client.PutAsJsonAsync(pfad + "/schluessel", new { schluessel = schluessel is null ? null : "handeln", geheimnis = "handeln" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PutAsJsonAsync(pfad + "/schluessel", new { schluessel, geheimnis = "beispiel" })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync(pfad + "/abruf", new { ab = "2026-01-01" })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var lauf = default(JsonElement);
+        for (var i = 0; i < 200 && (lauf.ValueKind == JsonValueKind.Undefined || lauf.GetProperty("laeuft").GetBoolean()); i++)
+        {
+            await Task.Delay(50);
+            lauf = (await client.GetFromJsonAsync<JsonElement>(pfad)).GetProperty("lauf");
+        }
+        lauf.GetProperty("vorschau").GetProperty("zeilen").EnumerateArray().Should().Contain(z => z.GetProperty("zustand").GetString() == "Neu");
+
+        var stand = (await client.GetFromJsonAsync<JsonElement>("/api/staende")).GetProperty("wallets").EnumerateArray().Single(w => w.GetProperty("wallet").GetString() == wallet);
+        stand.GetProperty("boerse").GetString().Should().Be(boerse);
+        stand.GetProperty("staende")[0].GetProperty("quelle").GetString().Should().Be("Boerse");
+        stand.GetProperty("staende")[0].GetProperty("coins").EnumerateArray().Single(c => c.GetProperty("symbol").GetString() == coin).GetProperty("echt").GetDouble().Should().Be(echt);
+    }
+
+    [Theory]
+    [InlineData("Binance (Anna)", Boerse.Binance)]
+    [InlineData("Bitcoin.de", Boerse.BitcoinDe)]
+    [InlineData("Bitpanda", Boerse.Bitpanda)]
+    [InlineData("Ledger neu", null)]
+    public void Boerse_WirdAmNamenDesWalletsErkannt(string anzeige, Boerse? erwartet) => Boersen.Erkenne(anzeige).Should().Be(erwartet);
+
     [Fact]
-    public async Task Binance_NurFuerBinanceWallets()
-        => (await Client().GetAsync("/api/import/binance/anna_ledger")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    public async Task DirektAbrufen_NurFuerBekannteBoersen()
+        => (await Client().GetAsync("/api/import/boerse/anna_ledger")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 }

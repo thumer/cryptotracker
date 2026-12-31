@@ -125,6 +125,8 @@ public sealed class AssistentTests
         var nummern = _daten.Zeilen().Transaktionen.Select(t => t.TransactionId).OfType<string>().Distinct().ToList();
         var zeilen = Vorgangsliste.Erstelle(_daten.Lade());
         zeilen.Should().Contain(z => z.Links.Count > 0);
+        var adressen = zeilen.Select(z => z.Empfaenger?.Adresse).OfType<string>().Distinct().ToList();
+        adressen.Should().NotBeEmpty();
         void Sauber(string ergebnis)
         {
             foreach (var nummer in nummern)
@@ -132,6 +134,8 @@ public sealed class AssistentTests
             ergebnis.Should().NotContain("https://").And.NotContain("beispiel-").And.NotContain("Hosting").And.NotContain("ohne Beleg");
             foreach (var link in zeilen.SelectMany(z => z.Links))
                 ergebnis.Should().NotContain(link.Explorer);
+            foreach (var adresse in adressen)
+                ergebnis.Should().NotContain(adresse);
         }
 
         foreach (var w in Werkzeuge().Alle())

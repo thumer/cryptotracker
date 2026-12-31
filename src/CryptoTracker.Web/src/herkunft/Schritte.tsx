@@ -1,15 +1,16 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { Flussbild } from '../api/typen.ts'
+import type { Flussbild, Herkunft } from '../api/typen.ts'
 import { TopfMarke } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
 import { datum, euro, menge } from '../ui/format.ts'
-import { artTitel } from './texte.ts'
+import { Angaben } from './Angaben.tsx'
+import { artTitel, artZweck } from './texte.ts'
 
 const zuerst = 6
 
 /** Derselbe Weg zum Lesen: je Faden eine Karte mit jedem einzelnen Schritt. */
-export function Schritte({ bild }: { bild: Flussbild }) {
+export function Schritte({ bild, angaben, hier }: { bild: Flussbild; angaben: Herkunft['angaben']; hier: string | undefined }) {
   const [alle, setAlle] = useState(false)
   const faeden = [...bild.faeden].sort((a, b) => b.einstand - a.einstand)
   const sichtbar = alle ? faeden : faeden.slice(0, zuerst)
@@ -31,7 +32,7 @@ export function Schritte({ bild }: { bild: Flussbild }) {
                   <span aria-hidden="true" className="relative mt-1.5 size-4 rounded-full border-[3px] border-surface" style={{ background: coinFarbe(s.symbol) }} />
                   <span className="min-w-0">
                     <span className="flex flex-wrap justify-between gap-x-3">
-                      <span className="font-medium">{artTitel(s.art, s.person)}</span>
+                      <span><span className="font-medium">{artTitel(s.art)}</span>{artZweck(s.art, s.person) ? <span className="text-sm text-ink-muted"> · {artZweck(s.art, s.person)}</span> : null}</span>
                       <span className="text-sm text-ink-muted tabular-nums">{datum(s.tag)}</span>
                     </span>
                     <span className="block text-[0.9375rem] tabular-nums">
@@ -42,10 +43,11 @@ export function Schritte({ bild }: { bild: Flussbild }) {
                       {s.vorgangId ? (
                         <>
                           {' · '}
-                          <Link to="/vorgaenge/$id" params={{ id: s.vorgangId }}>Buchung</Link>
+                          {s.vorgangId === hier ? <strong className="text-ink">Dieser Vorgang</strong> : <Link to="/vorgaenge/$id" params={{ id: s.vorgangId }}>Buchung</Link>}
                         </>
                       ) : null}
                     </span>
+                    {s.vorgangId ? <Angaben angabe={angaben[s.vorgangId]} /> : null}
                   </span>
                 </li>
               ))}

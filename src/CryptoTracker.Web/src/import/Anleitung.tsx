@@ -3,8 +3,8 @@ import { Karte } from '../ui/Bausteine.tsx'
 
 const quellen: { name: string; text: string }[] = [
   { name: 'Binance', text: 'Am einfachsten direkt abrufen. Als Datei gehen der Kontoauszug („Transaction History“) und die Listen für Handel, Convert, Ein- und Auszahlungen. Der Kontoauszug allein reicht meist, die einzelnen Listen sind genauer.' },
-  { name: 'bitcoin.de', text: 'Den Kontoauszug als CSV, für jeden Coin einen eigenen. Die kurzen Listen der Käufe und Verkäufe enthalten keine Gebühren und gehen deshalb nicht.' },
-  { name: 'Bitpanda', text: 'Den Export aller Transaktionen als CSV aus dem Verlauf.' },
+  { name: 'bitcoin.de', text: 'Neue Bewegungen am einfachsten direkt abrufen; weit zurück reicht das nicht. Als Datei den Kontoauszug als CSV, für jeden Coin einen eigenen. Die kurzen Listen der Käufe und Verkäufe enthalten keine Gebühren und gehen deshalb nicht.' },
+  { name: 'Bitpanda', text: 'Am einfachsten direkt abrufen. Als Datei geht der Export aller Transaktionen als CSV aus dem Verlauf.' },
   { name: 'Ledger', text: 'In Ledger Live bei den Konten die Vorgänge als CSV exportieren. Bitte je Wallet nur dessen eigene Konten auswählen.' },
   { name: 'Alles andere', text: 'Eine eigene Tabelle mit den Spalten Datum, Typ (Eingang oder Ausgang), Coin, Amount und bei Bedarf Fee, TXID und Kommentar. Die Zeiten gelten als UTC.' },
 ]
