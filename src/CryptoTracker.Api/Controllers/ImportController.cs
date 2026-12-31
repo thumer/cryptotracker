@@ -9,14 +9,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace CryptoTracker.Api.Controllers;
 
 /// <param name="Bis">Tag der letzten Zeile; <c>null</c>, wenn es noch keine gibt.</param>
-/// <param name="Binance">Hier lässt sich ein Binance-Konto direkt abrufen.</param>
-public sealed record Importwallet(string Name, string Anzeige, string Person, DateOnly? Bis, bool Binance);
+/// <param name="Boerse">Name der Börse, wenn sich das Konto direkt abrufen lässt; sonst <c>null</c>.</param>
+public sealed record Importwallet(string Name, string Anzeige, string Person, DateOnly? Bis, string? Boerse);
 public sealed record Importeintrag(string Id, DateTimeOffset Zeit, string Walletname, string Person, string Quelle, IReadOnlyList<string> Dateien, int Zeilen, DateOnly Von, DateOnly Bis);
 /// <param name="Importe">Der neueste zuerst.</param>
 public sealed record Importuebersicht(IReadOnlyList<Importwallet> Wallets, IReadOnlyList<string> Personen, IReadOnlyList<Importeintrag> Importe);
 
 /// <param name="Ab">Vorschlag, ab wann geholt werden soll.</param>
-public sealed record Binancelage(DateTimeOffset? SchluesselSeit, DateOnly Ab, Abruflauf? Lauf);
+public sealed record Boersenlage(DateTimeOffset? SchluesselSeit, DateOnly Ab, Abruflauf? Lauf);
 
 public sealed record Walleteingabe(string? Name, string? Person);
 /// <param name="Vollstaendig">Aus diesem Zeitraum ist alles dabei; ohne Angabe bleibt es offen.</param>
@@ -27,11 +27,11 @@ public sealed record Schluesselpaareingabe(string? Schluessel, string? Geheimnis
 public sealed record Abrufeingabe(DateOnly Ab);
 public sealed record Einordnungseingabe(Einstufung? Einstufung, string? Gegenwallet);
 
-/// <summary>Neue Bewegungen aus Dateien oder direkt von Binance. Gespeichert wird nur, was in der Vorschau bestätigt wurde.</summary>
+/// <summary>Neue Bewegungen aus Dateien oder direkt von der Börse. Gespeichert wird nur, was in der Vorschau bestätigt wurde.</summary>
 [ApiController]
 [Route("api/import")]
 [Importfehler]
-public sealed class ImportController(IGrundlagenquelle quelle, IImportablage ablage, IDateileser leser, Importdienst import, Binanceabruf abruf) : ControllerBase
+public sealed class ImportController(IGrundlagenquelle quelle, IImportablage ablage, IDateileser leser, Importdienst import, Boersenabruf abruf) : ControllerBase
 {
     private const int HoechstensDateien = 30;
     private const long HoechstensBytes = 40_000_000;
@@ -44,7 +44,7 @@ public sealed class ImportController(IGrundlagenquelle quelle, IImportablage abl
         var bis = ablage.Zeilen() is var z ? z.Handel.Select(h => (h.Wallet, h.Zeit)).Concat(z.Transaktionen.Select(t => (t.Wallet, t.Zeit)))
             .GroupBy(x => x.Wallet).ToDictionary(g => g.Key, g => Steuerregeln.Tag(g.Max(x => x.Zeit))) : [];
         return new Importuebersicht(
-            e.Wallets.Select(w => new Importwallet(w.Name, namen.Name(w.Name), w.Person, bis.TryGetValue(w.Name, out var tag) ? tag : null, IstBinance(namen, w.Name))).ToList(),
+            e.Wallets.Select(w => new Importwallet(w.Name, namen.Name(w.Name), w.Person, bis.TryGetValue(w.Name, out var tag) ? tag : null, Boersen.Erkenne(namen.Name(w.Name))?.Name())).ToList(),
             e.Wallets.Select(w => w.Person).Distinct().ToList(),
             ablage.Importbuch().Importe.Reverse().Select(i =>
             {
@@ -77,6 +77,10 @@ public sealed class ImportController(IGrundlagenquelle quelle, IImportablage abl
     [HttpPost("vorschau/{id}", Name = "SaveImport")]
     public Task<Importergebnis> Speichere(string id, Speichereingabe eingabe, CancellationToken abbruch)
         => import.SpeichereAsync(id, (eingabe.Zeilen ?? []).ToHashSet(), abbruch, eingabe.Vollstaendig);
+
+    /// <summary>Eine einzelne Bewegung, für die es keine Liste gibt.</summary>
+    [HttpPost("eintraege", Name = "CreateEigeneintrag")]
+    public Task<Importergebnis> TrageEin(Eigeneintrag eintrag, CancellationToken abbruch) => import.TrageEinAsync(eintrag, abbruch);
 
     /// <summary>Welche Zeiträume je Wallet vollständig eingelesen sind und wo etwas fehlt.</summary>
     [HttpGet("zeitraeume", Name = "GetZeitraeume")]
@@ -122,53 +126,49 @@ public sealed class ImportController(IGrundlagenquelle quelle, IImportablage abl
         return NoContent();
     }
 
-    [HttpGet("binance/{wallet}", Name = "GetBinance")]
-    public Binancelage GetBinance(string wallet)
+    [HttpGet("boerse/{wallet}", Name = "GetBoerse")]
+    public Boersenlage GetBoerse(string wallet)
     {
-        PruefeWallet(wallet);
-        return new Binancelage(abruf.Zugang(wallet)?.Seit, abruf.AbTag(wallet), abruf.Lauf is { } l && l.Wallet == wallet ? l : null);
+        var boerse = Boerse(wallet);
+        return new Boersenlage(abruf.Zugang(wallet)?.Seit, abruf.AbTag(boerse, wallet), abruf.Lauf is { } l && l.Wallet == wallet ? l : null);
     }
 
-    [HttpPut("binance/{wallet}/schluessel", Name = "SetBinanceschluessel")]
+    [HttpPut("boerse/{wallet}/schluessel", Name = "SetBoersenschluessel")]
     public async Task<IActionResult> Merke(string wallet, Schluesselpaareingabe eingabe, CancellationToken abbruch)
     {
-        PruefeWallet(wallet);
-        await abruf.MerkeAsync(wallet, eingabe.Schluessel, eingabe.Geheimnis, abbruch);
+        await abruf.MerkeAsync(Boerse(wallet), wallet, eingabe.Schluessel, eingabe.Geheimnis, abbruch);
         return NoContent();
     }
 
-    [HttpDelete("binance/{wallet}/schluessel", Name = "DeleteBinanceschluessel")]
+    [HttpDelete("boerse/{wallet}/schluessel", Name = "DeleteBoersenschluessel")]
     public IActionResult Entferne(string wallet)
     {
-        PruefeWallet(wallet);
+        Boerse(wallet);
         abruf.Entferne(wallet);
         return NoContent();
     }
 
-    [HttpPost("binance/{wallet}/abruf", Name = "StartBinanceabruf")]
+    [HttpPost("boerse/{wallet}/abruf", Name = "StartBoersenabruf")]
     public IActionResult Starte(string wallet, Abrufeingabe eingabe)
     {
-        PruefeWallet(wallet);
-        abruf.Starte(wallet, eingabe.Ab);
+        abruf.Starte(Boerse(wallet), wallet, eingabe.Ab);
         return NoContent();
     }
 
-    [HttpDelete("binance/{wallet}/abruf", Name = "StopBinanceabruf")]
+    [HttpDelete("boerse/{wallet}/abruf", Name = "StopBoersenabruf")]
     public IActionResult BrichAb(string wallet)
     {
-        PruefeWallet(wallet);
+        Boerse(wallet);
         abruf.BrichAb();
         return NoContent();
     }
 
-    private void PruefeWallet(string wallet)
+    private Boerse Boerse(string wallet)
     {
         var e = quelle.Lade().Entscheidungen;
-        if (e.Wallets.All(w => w.Name != wallet) || !IstBinance(new Walletnamen(e), wallet))
-            throw new Importablehnung("Dieses Wallet ist kein Binance-Konto.");
+        return e.Wallets.Any(w => w.Name == wallet) && Boersen.Erkenne(new Walletnamen(e).Name(wallet)) is { } boerse
+            ? boerse : throw new Importablehnung("Dieses Wallet lässt sich nicht direkt abrufen. Das geht nur bei Binance, bitcoin.de und Bitpanda.");
     }
-
-    private static bool IstBinance(Walletnamen namen, string wallet) => namen.Name(wallet).Contains("Binance", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Was die Person beheben kann, kommt als Satz zurück und nicht als Fehler der Anwendung.</summary>
@@ -177,7 +177,7 @@ public sealed class ImportfehlerAttribute : Microsoft.AspNetCore.Mvc.Filters.Exc
 {
     public override void OnException(Microsoft.AspNetCore.Mvc.Filters.ExceptionContext context)
     {
-        if (context.Exception is Importablehnung or NichtLesbar or Binancefehler)
+        if (context.Exception is Importablehnung or NichtLesbar or Boersenfehler)
             context.Result = new ObjectResult(new ProblemDetails { Title = context.Exception.Message, Status = 400 }) { StatusCode = 400 };
     }
 }

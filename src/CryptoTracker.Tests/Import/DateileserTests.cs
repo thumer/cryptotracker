@@ -58,7 +58,7 @@ public class DateileserTests
         var gelesen = new Dateileser().Lies("export.xlsx", speicher.ToArray());
 
         gelesen.Art.Should().Be("Auszahlungen");
-        gelesen.Funde[0].Bewegung.Should().BeEquivalentTo(new Transaktionszeile(0, Utc(2024, 6, 30, 23, 30), "", false, "SOL", 2.01m, 0.01m, "abc", null, null));
+        gelesen.Funde[0].Bewegung.Should().BeEquivalentTo(new Transaktionszeile(0, Utc(2024, 6, 30, 23, 30), "", false, "SOL", 2.01m, 0.01m, "abc", null, null, Adresse: "erfunden"));
         gelesen.Funde[1].Ausgelassen.Should().Contain("Rejected");
     }
 
@@ -90,12 +90,12 @@ public class DateileserTests
         var funde = Lies("btc_account_statement.csv",
             "Datum;Typ;Währung;Referenz;BTC-Adresse;Kurs;\"Einheit (Kurs)\";\"BTC vor Gebühr\";\"Menge vor Gebühr\";\"Einheit (Menge vor Gebühr)\";\"BTC nach Bitcoin.de-Gebühr\";\"Menge nach Bitcoin.de-Gebühr\";\"Einheit (Menge nach Bitcoin.de-Gebühr)\";\"Zu- / Abgang\";Kontostand",
             "\"2023-07-01 12:00:00\";Kauf;BTC;REF1;;25000;\"BTC / EUR\";0.1;2500;EUR;0.099;2487.5;EUR;0.099;0.099",
-            "\"2023-12-01 12:00:00\";Auszahlung;BTC;tx1;;;;;;;;;;-0.09;0.009",
+            "\"2023-12-01 12:00:00\";Auszahlung;BTC;tx1;ziel1;;;;;;;;;-0.09;0.009",
             "\"2023-12-01 12:00:00\";Netzwerk-Gebühr;BTC;tx1;;;;;;;;;;-0.0001;0.0089");
 
         funde.Should().HaveCount(2);
         funde[0].Handel.Should().BeEquivalentTo(new Handelszeile(0, Utc(2023, 7, 1, 10), "", "EUR", 2487.5m, 12.5m, "BTC", 0.099m, 0m));
-        funde[1].Bewegung.Should().BeEquivalentTo(new Transaktionszeile(0, Utc(2023, 12, 1, 11), "", false, "BTC", 0.0901m, 0.0001m, "tx1", null, null));
+        funde[1].Bewegung.Should().BeEquivalentTo(new Transaktionszeile(0, Utc(2023, 12, 1, 11), "", false, "BTC", 0.0901m, 0.0001m, "tx1", null, null, Adresse: "ziel1"));
     }
 
     [Fact]

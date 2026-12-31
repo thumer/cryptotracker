@@ -9,7 +9,11 @@ public sealed class Beispielmodell : IAssistentmodell
     public string Name => "Beispiel ohne Sprachmodell";
 
     public Task<Modellantwort> AntworteAsync(string anweisungen, IReadOnlyList<Modelleintrag> verlauf, IReadOnlyList<Werkzeugangebot> werkzeuge, CancellationToken abbruch)
-        => Task.FromResult(verlauf[^1] is Werkzeugergebnis || werkzeuge.Count == 0
+        => Task.FromResult(verlauf[^1] is Modellbilder
+            ? new Modellantwort(null, [new Werkzeugaufruf("a", "bestand_melden", """
+                {"coins":[{"kuerzel":"BTC","menge":"0.2795","unsicher":false},{"kuerzel":"ADA","menge":"1855","unsicher":false},{"kuerzel":"SOL","menge":"35.9","unsicher":true},{"kuerzel":"DOT","menge":"1.25","unsicher":false}]}
+                """)], [], new Tokens(1500, 0, 100))
+            : verlauf[^1] is Werkzeugergebnis || werkzeuge.Count == 0
             ? new Modellantwort("""
                 Das ist eine Beispielantwort. Hier ist kein Sprachmodell angeschlossen, nachgesehen wurde aber wirklich.
 

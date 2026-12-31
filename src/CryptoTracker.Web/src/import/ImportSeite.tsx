@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { CalendarRange, CircleCheck, FileUp, Undo2 } from 'lucide-react'
+import { CalendarRange, CircleCheck, FileUp, ListChecks, Undo2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { importAbfrage, legeWalletAn, pruefeDateien, verwirfImport } from '../api/abfragen.ts'
 import type { Importeintrag, Importergebnis, Importuebersicht, Importvorschau, Importwallet } from '../api/typen.ts'
@@ -8,7 +8,8 @@ import { Auswahl, eingabefeld, Fehler, Hinweis, Karte, Knopf, knopfAussehen, Lae
 import { cx } from '../ui/cx.ts'
 import { anzahl, datum, datumUhrzeit, zeitraum } from '../ui/format.ts'
 import { AnleitungDateien } from './Anleitung.tsx'
-import { BinanceAbruf } from './BinanceAbruf.tsx'
+import { BoersenAbruf } from './BoersenAbruf.tsx'
+import { Eintragen } from './Eintragen.tsx'
 import { Vorschau } from './Vorschau.tsx'
 
 const route = getRouteApi('/importieren')
@@ -25,14 +26,17 @@ export function ImportSeite() {
     <div className="grid max-w-4xl grid-cols-1 gap-6">
       <div>
         <h1>Einlesen</h1>
-        <p className="mt-1.5 text-ink-muted">Neue Käufe, Verkäufe und Überweisungen kommen aus einer Datei oder direkt von Binance. Was es schon gibt, wird erkannt. Gespeichert wird erst, wenn du es bestätigst.</p>
-        <Link to="/zeitraeume" className={cx(knopfAussehen(), 'mt-4')}><CalendarRange aria-hidden="true" className="size-4" />Was ist schon eingelesen?</Link>
+        <p className="mt-1.5 text-ink-muted">Neue Käufe, Verkäufe und Überweisungen kommen aus einer Datei oder direkt von der Börse. Was es schon gibt, wird erkannt. Gespeichert wird erst, wenn du es bestätigst.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link to="/zeitraeume" className={knopfAussehen()}><CalendarRange aria-hidden="true" className="size-4" />Was ist schon eingelesen?</Link>
+          <Link to="/staende" className={knopfAussehen()}><ListChecks aria-hidden="true" className="size-4" />Stimmt der Stand?</Link>
+        </div>
       </div>
       {abfrage.isPending ? <Laedt /> : abfrage.isError ? <Fehler fehler={abfrage.error} /> : (
         <>
           {ergebnis ? <Fertig ergebnis={ergebnis} /> : null}
           <Walletwahl daten={abfrage.data} wallet={wallet} onWahl={waehle} />
-          <Quelle key={wallet} wallet={abfrage.data.wallets.find((w) => w.name === wallet)} onFertig={setErgebnis} />
+          <Quelle key={wallet} wallet={abfrage.data.wallets.find((w) => w.name === wallet)} wallets={abfrage.data.wallets} onFertig={setErgebnis} />
           <AnleitungDateien />
           <Bisherige importe={abfrage.data.importe} />
         </>
@@ -46,8 +50,9 @@ function Fertig({ ergebnis: e }: { ergebnis: Importergebnis }) {
     <Karte className="grid gap-3 p-4 sm:p-5">
       <p role="status" className="flex items-center gap-2.5 text-lg font-semibold">
         <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-accent" />
-        {e.gespeichert === 0 ? 'Zeitraum gemerkt' : `${anzahl(e.gespeichert, 'Zeile', 'Zeilen')} gespeichert`}
+        {e.gespeichert === 0 ? (e.adressen > 0 ? 'Adressen ergänzt' : 'Zeitraum gemerkt') : `${anzahl(e.gespeichert, 'Zeile', 'Zeilen')} gespeichert`}
       </p>
+      {e.adressen > 0 ? <p>{anzahl(e.adressen, 'Überweisung hat', 'Überweisungen haben')} jetzt eine Adresse zum Nachsehen.</p> : null}
       {e.einzuordnen > 0 ? <p>Bei {anzahl(e.einzuordnen, 'Bewegung', 'Bewegungen')} ist noch offen, was es war.</p> : null}
       {e.kurseFehlen > 0 ? <p>{anzahl(e.kurseFehlen, 'Tageskurs fehlt', 'Tageskurse fehlen')} noch. Unter „Zu klären“ lassen sie sich nachholen.</p> : null}
       <div className="flex flex-wrap gap-3">
@@ -97,14 +102,14 @@ function NeuesWallet({ personen, onAngelegt }: { personen: string[]; onAngelegt:
   )
 }
 
-function Quelle({ wallet, onFertig }: { wallet: Importwallet | undefined; onFertig: (e: Importergebnis | null) => void }) {
-  const [weg, setWeg] = useState<'direkt' | 'datei'>('direkt')
+function Quelle({ wallet, wallets, onFertig }: { wallet: Importwallet | undefined; wallets: Importwallet[]; onFertig: (e: Importergebnis | null) => void }) {
+  const [weg, setWeg] = useState<'direkt' | 'datei' | 'selbst'>(wallet?.boerse ? 'direkt' : 'datei')
   if (!wallet) return null
-  const direkt = wallet.binance && weg === 'direkt'
   return (
     <div className="grid grid-cols-1 gap-4">
-      {wallet.binance ? <Umschalter titel="Weg" wert={weg} wahl={[{ wert: 'direkt', text: 'Direkt von Binance' }, { wert: 'datei', text: 'Aus Dateien' }]} onWahl={setWeg} /> : null}
-      {direkt ? <BinanceAbruf wallet={wallet.name} onFertig={onFertig} /> : <Dateien wallet={wallet.name} onFertig={onFertig} />}
+      <Umschalter titel="Weg" wert={weg} onWahl={setWeg}
+        wahl={[...(wallet.boerse ? [{ wert: 'direkt' as const, text: `Direkt von ${wallet.boerse}` }] : []), { wert: 'datei', text: 'Aus Dateien' }, { wert: 'selbst', text: 'Selbst eintragen' }]} />
+      {weg === 'selbst' ? <Eintragen wallet={wallet} wallets={wallets} onFertig={onFertig} /> : weg === 'direkt' && wallet.boerse ? <BoersenAbruf wallet={wallet.name} boerse={wallet.boerse} onFertig={onFertig} /> : <Dateien wallet={wallet.name} onFertig={onFertig} />}
     </div>
   )
 }

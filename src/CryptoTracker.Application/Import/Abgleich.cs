@@ -5,7 +5,8 @@ namespace CryptoTracker.Application.Import;
 public enum Zeilenzustand { Neu, Vorhanden, Pruefen, Ausgelassen }
 
 /// <param name="Grund">Ein Satz, warum die Zeile nicht einfach neu ist.</param>
-public sealed record Abgeglichen(Fund Fund, Zeilenzustand Zustand, string? Grund);
+/// <param name="Vorhanden">Die Bewegung, die es schon gibt.</param>
+public sealed record Abgeglichen(Fund Fund, Zeilenzustand Zustand, string? Grund, Transaktionszeile? Vorhanden = null);
 
 /// <summary>
 /// Vergleicht gelesene Zeilen mit denen, die es im selben Wallet schon gibt. Jede vorhandene Zeile zählt nur einmal:
@@ -48,7 +49,7 @@ public static class Abgleich
                 if (ergebnis[i] is not null || !frei.Remove(v))
                     continue;
                 var (zustand, grund) = urteil(funde[i].Bewegung!, v);
-                ergebnis[i] = new Abgeglichen(funde[i], zustand, grund);
+                ergebnis[i] = new Abgeglichen(funde[i], zustand, grund, zustand == Zeilenzustand.Vorhanden ? v : null);
             }
             offen.RemoveAll(i => ergebnis[i] is not null);
         }

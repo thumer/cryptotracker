@@ -14,13 +14,22 @@ public sealed record Vorschauzeile(int Nr, DateTimeOffset Zeit, string Datei, Ze
 public sealed record Walletbestand(string Symbol, decimal Vorher, decimal Nachher, decimal? LautBoerse);
 
 /// <param name="Hinweise">Was an der Auswahl der Dateien oder des Wallets auffällt.</param>
+/// <param name="NeueAdressen">So viele vorhandene Überweisungen bekommen aus den Dateien eine Adresse, die ihnen noch fehlt.</param>
 /// <param name="Sperre">Welches festgeschriebene Jahr die neuen Zeilen ändern würden.</param>
 public sealed record Importvorschau(
-    string Id, string Wallet, IReadOnlyList<Vorschauzeile> Zeilen, IReadOnlyList<Walletbestand> Bestand, IReadOnlyList<string> Hinweise, string? Sperre);
+    string Id, string Wallet, IReadOnlyList<Vorschauzeile> Zeilen, IReadOnlyList<Walletbestand> Bestand, IReadOnlyList<string> Hinweise, string? Sperre, int NeueAdressen = 0);
+
+/// <summary>Eine Bewegung, für die es keine Liste gibt, weil etwa die Börse nicht mehr besteht.</summary>
+/// <param name="Uhrzeit">Österreichische Ortszeit.</param>
+/// <param name="Menge">Bei einem Ausgang das, was beim Empfänger ankommt; die Gebühr kommt dazu.</param>
+/// <param name="Einstufung">Was es war; ohne Angabe ist <paramref name="Gegenwallet"/> genannt.</param>
+public sealed record Eigeneintrag(
+    string Wallet, bool Eingang, DateOnly Tag, TimeOnly Uhrzeit, string? Coin, decimal Menge, decimal Gebuehr, Einstufung? Einstufung, string? Gegenwallet,
+    string? Kommentar, string? Transaktionsnummer, string? Adresse);
 
 /// <param name="Einzuordnen">So viele neue Ein- und Ausgänge muss eine Person noch einordnen.</param>
 /// <param name="KurseFehlen">Tageskurse, die nicht zu holen waren.</param>
-public sealed record Importergebnis(string Id, int Gespeichert, int Einzuordnen, int KurseFehlen);
+public sealed record Importergebnis(string Id, int Gespeichert, int Einzuordnen, int KurseFehlen, int Adressen = 0);
 
 /// <summary>Der Vorgang passt nicht; der Text sagt, was zu tun ist.</summary>
 public sealed class Importablehnung(string text) : Exception(text);
@@ -28,9 +37,11 @@ public sealed class Importablehnung(string text) : Exception(text);
 /// <summary>Von der Datei bis zur gespeicherten Zeile. Gespeichert wird nur, was eine Person in der Vorschau bestätigt hat.</summary>
 public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage, ITageskurse tageskurse, TimeProvider uhr)
 {
+    internal const string SelbstEingetragen = "Selbst eingetragen";
+
     private static readonly TimeZoneInfo Wien = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
-    private sealed record Offen(Importvorschau Vorschau, string Quelle, IReadOnlyList<Abzugsdatei> Originale, IReadOnlyList<Importdatei> Dateien, int Stand);
+    private sealed record Offen(Importvorschau Vorschau, string Quelle, IReadOnlyList<Abzugsdatei> Originale, IReadOnlyList<Importdatei> Dateien, int Stand, IReadOnlyDictionary<int, string> Adressen);
 
     private readonly ConcurrentQueue<Offen> _offen = new();
 
@@ -46,10 +57,15 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         var zeilen = new List<Vorschauzeile>();
         // Die genaueste Liste zuerst: Steht dieselbe Bewegung auch im Kontoauszug, gilt sie dort als schon vorhanden.
         var bekannt = ImWallet(alle, e, wallet);
+        var adressen = new Dictionary<int, string>();
         foreach (var datei in gelesen.OrderBy(g => g.Rang).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase))
         {
             var abgeglichen = Abgleich.Vergleiche(datei.Funde.Select(f => Passend(f, e, wallet)).OrderBy(f => f.Zeit).ToList(), bekannt);
             var erste = zeilen.Count;
+            // Zeilen aus einer anderen Datei derselben Vorschau haben noch keine Nummer.
+            foreach (var a in abgeglichen)
+                if (a is { Vorhanden: { Id: > 0, Adresse: null } da, Fund.Bewegung.Adresse: { } adresse })
+                    adressen.TryAdd(da.Id, adresse);
             zeilen.AddRange(abgeglichen.Select((a, i) => new Vorschauzeile(erste + i, Weltzeit(a.Fund.Zeit, e, wallet), datei.Name, a.Zustand, a.Grund, a.Fund)));
             bekannt = Mit(bekannt, abgeglichen.Where(a => a.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen).Select(a => a.Fund));
         }
@@ -58,11 +74,11 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         var nachher = ablage.Probe(buch.Mit(Lauf("", wallet, "", [], zeilen.Where(z => z.Zustand == Zeilenzustand.Neu).Select(z => z.Fund))));
         var vorschau = new Importvorschau(
             Guid.NewGuid().ToString("n"), wallet, zeilen, Wirkung(grundlage, nachher, wallet, zeilen, kontostand),
-            Hinweise(grundlage, alle, wallet, gelesen, zeilen).ToList(), Jahressperre.Beruehrt(grundlage, nachher));
+            Hinweise(grundlage, alle, wallet, gelesen, zeilen).ToList(), Jahressperre.Beruehrt(grundlage, nachher), adressen.Count);
 
         _offen.Enqueue(new Offen(
             vorschau, string.Join(", ", gelesen.Select(g => g.Anbieter is null ? g.Art : $"{g.Anbieter}: {g.Art}").Distinct()), originale,
-            originale.Select(o => new Importdatei(o.Name, Pruefsumme(o.Inhalt))).ToList(), buch.NaechsteId));
+            originale.Select(o => new Importdatei(o.Name, Pruefsumme(o.Inhalt))).ToList(), buch.NaechsteId, adressen));
         while (_offen.Count > 5)
             _offen.TryDequeue(out _);
         return vorschau;
@@ -74,9 +90,14 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         var offen = _offen.FirstOrDefault(o => o.Vorschau.Id == id)
             ?? throw new Importablehnung("Diese Vorschau gibt es nicht mehr. Bitte die Dateien noch einmal einlesen.");
         var gewaehlt = offen.Vorschau.Zeilen.Where(z => nummern.Contains(z.Nr) && (z.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen)).ToList();
-        if (gewaehlt.Count == 0)
+        if (gewaehlt.Count == 0 && offen.Adressen.Count == 0)
             throw new Importablehnung("Es ist keine Zeile ausgewählt.");
-        var zeitraum = vollstaendig is { } v ? Angabe(offen.Vorschau.Wallet, v, id) : null;
+        var zeitraum = vollstaendig is { } v ? Angabe(offen.Vorschau.Wallet, v, gewaehlt.Count == 0 ? null : id) : null;
+        if (gewaehlt.Count == 0)
+        {
+            ablage.Aendere(b => zeitraum is null ? b.MitAdressen(offen.Adressen) : b.MitAdressen(offen.Adressen).Mit(zeitraum));
+            return new Importergebnis("", 0, 0, 0, offen.Adressen.Count);
+        }
 
         var vorher = quelle.Lade();
         var lauf = Lauf(id, offen.Vorschau.Wallet, offen.Quelle, offen.Dateien, gewaehlt.Select(z => z.Fund));
@@ -84,12 +105,12 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
             throw new Importablehnung(sperre);
 
         ablage.Aendere(buch => buch.NaechsteId == offen.Stand
-            ? zeitraum is null ? buch.Mit(lauf) : buch.Mit(lauf).Mit(zeitraum)
+            ? zeitraum is null ? buch.MitAdressen(offen.Adressen).Mit(lauf) : buch.MitAdressen(offen.Adressen).Mit(lauf).Mit(zeitraum)
             : throw new Importablehnung("Inzwischen wurde etwas anderes eingelesen. Bitte die Vorschau neu erstellen."), offen.Originale);
 
         var fehlen = await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
         var neueIds = ablage.Importbuch().Importe.First(i => i.Id == id).Transaktionen.Select(t => t.Id).ToHashSet();
-        return new Importergebnis(id, gewaehlt.Count, quelle.Lade().Uebernahme.Klaerfaelle.Count(k => neueIds.Contains(k.Zeile.Id)), fehlen);
+        return new Importergebnis(id, gewaehlt.Count, quelle.Lade().Uebernahme.Klaerfaelle.Count(k => neueIds.Contains(k.Zeile.Id)), fehlen, offen.Adressen.Count);
     }
 
     /// <summary>Nimmt einen Import zurück, als hätte es ihn nie gegeben.</summary>
@@ -157,7 +178,12 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         var vorher = quelle.Lade();
         var buch = ablage.Importbuch();
         // Was in den übernommenen Daten schon festgelegt ist, hat dort seinen Beleg und wird hier nicht überschrieben.
-        if (zeile is null || (vorher.Uebernahme.Klaerfaelle.All(k => k.Zeile.Id != zeile.Id) && !buch.Einstufungen.ContainsKey(zeile.Id) && !buch.Gegenwallets.ContainsKey(zeile.Id)))
+        // Keinen hat ein von Hand genanntes Gegenwallet und was als verloren galt; dort lässt sich ein eigenes Wallet nennen.
+        var ohneMich = zeile is null ? null : ablage.Probe(buch.MitEinordnung(zeile.Id, null, null));
+        var offen = zeile is not null && ohneMich!.Uebernahme.Klaerfaelle.Any(k => k.Zeile.Id == zeile.Id);
+        var ohneBeleg = zeile is not null && (ohneMich!.Entscheidungen.Gegenwallet.ContainsKey(zeile.Id)
+            || ohneMich.Uebernahme.Vorgaenge.Any(v => v.Id == vorgangId && v is Abgang { Art: AbgangArt.Verloren or AbgangArt.Unbekannt }));
+        if (zeile is null || !(offen || (ohneBeleg && einstufung is null)))
             throw new Importablehnung("Dieser Vorgang ist schon eingeordnet.");
         if (gegenwallet is not null && (gegenwallet == zeile.Wallet || vorher.Entscheidungen.Wallets.All(w => w.Name != gegenwallet)))
             throw new Importablehnung("Bitte ein anderes eigenes Wallet wählen.");
@@ -165,6 +191,42 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
             throw new Importablehnung("Das passt nicht zu dieser Bewegung.");
         Aendere(b => b.MitEinordnung(zeile.Id, einstufung, gegenwallet));
         await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
+    }
+
+    /// <summary>Trägt eine einzelne Bewegung ein. Sie steht danach bei den Importen und lässt sich dort zurücknehmen.</summary>
+    public async Task<Importergebnis> TrageEinAsync(Eigeneintrag eintrag, CancellationToken abbruch)
+    {
+        PruefeWallet(eintrag.Wallet);
+        var coin = eintrag.Coin?.Trim().ToUpperInvariant() ?? "";
+        if (coin.Length is < 2 or > 12 || !coin.All(char.IsAsciiLetterOrDigit) || Buchungsart.IstGeld(coin))
+            throw new Importablehnung("Bitte das Kürzel eines Coins angeben, zum Beispiel BTC.");
+        if (eintrag.Menge <= 0m || eintrag.Gebuehr < 0m || (eintrag.Eingang && eintrag.Gebuehr > 0m))
+            throw new Importablehnung("Bitte eine Menge über null angeben. Eine Gebühr gibt es nur bei einem Ausgang.");
+        var ortszeit = eintrag.Tag.ToDateTime(eintrag.Uhrzeit);
+        if (eintrag.Tag.Year < 2009 || Wien.IsInvalidTime(ortszeit) || new DateTimeOffset(ortszeit, Wien.GetUtcOffset(ortszeit)) is var zeit && zeit > uhr.GetUtcNow())
+            throw new Importablehnung("Bitte Tag und Uhrzeit prüfen. Beides darf nicht in der Zukunft liegen.");
+        if (eintrag.Einstufung is null == eintrag.Gegenwallet is null || (eintrag.Einstufung is { } art && !Moeglich(eintrag.Eingang).Contains(art)))
+            throw new Importablehnung("Bitte wählen, was es war.");
+        if (eintrag.Gegenwallet is { } gegen)
+        {
+            PruefeWallet(gegen);
+            if (gegen == eintrag.Wallet)
+                throw new Importablehnung("Bitte ein anderes eigenes Wallet wählen.");
+        }
+        if (new[] { eintrag.Kommentar, eintrag.Transaktionsnummer, eintrag.Adresse }.Any(t => t?.Length > 300))
+            throw new Importablehnung("Kommentar, Nummer und Adresse dürfen höchstens 300 Zeichen haben.");
+
+        var vorher = quelle.Lade();
+        zeit = zeit.ToUniversalTime();
+        var fund = Passend((eintrag.Eingang
+            ? Fund.Ein(zeit, coin, eintrag.Menge, eintrag.Transaktionsnummer?.Trim(), eintrag.Kommentar?.Trim())
+            : Fund.Aus(zeit, coin, eintrag.Menge, eintrag.Gebuehr, eintrag.Transaktionsnummer?.Trim(), eintrag.Kommentar?.Trim())).An(eintrag.Adresse?.Trim()), vorher.Entscheidungen, eintrag.Wallet);
+        if (Abgleich.Vergleiche([fund], ImWallet(ablage.Zeilen(), vorher.Entscheidungen, eintrag.Wallet))[0].Zustand == Zeilenzustand.Vorhanden)
+            throw new Importablehnung("Diese Bewegung gibt es in diesem Wallet schon.");
+
+        var id = Guid.NewGuid().ToString("n");
+        Aendere(b => b.Mit(Lauf(id, eintrag.Wallet, SelbstEingetragen, [], [fund])).MitEinordnung(b.NaechsteId, eintrag.Einstufung, eintrag.Gegenwallet));
+        return new Importergebnis(id, 1, 0, await HoleKurseAsync(vorher.FehlendeKurse, abbruch));
     }
 
     public static IReadOnlyList<Einstufung> Moeglich(bool eingang) => eingang

@@ -9,13 +9,13 @@ using CryptoTracker.Domain.Uebernahme;
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>Zwei erfundene Personen mit erfundenen Käufen, zum Ausprobieren und für Bilder.</summary>
-public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle, IImportablage, ITageskurse, IBinancezugaenge, IAssistentablage
+public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisablage, ISicherungsquelle, IImportablage, ITageskurse, IBoersenzugaenge, IAssistentablage
 {
     private const string MarktAnna = "anna_marktplatz", BoerseAnna = "anna_binance", LedgerAnna = "anna_ledger", MarktBert = "bert_marktplatz", LedgerBert = "bert_ledger", BrokerBert = "bert_broker", BoerseBert = "bert_binance";
 
     private readonly Lock _sperre = new();
     private readonly Dictionary<string, decimal?> _kurse = new() { [Grundlage.Kursschluessel("USDC", new DateOnly(2025, 2, 3))] = 0.97m };
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Binancezugang> _zugaenge = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Boersenzugang> _zugaenge = new();
     /// <summary>Annas Börse hat eine Lücke und reicht nur bis Ende 2024, wie es auch unter „Zu klären“ steht.</summary>
     private Importbuch _importe = Application.Import.Importbuch.Leer with
     {
@@ -25,8 +25,19 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
             new Zeitraumangabe("b2", BoerseAnna, new DateOnly(2018, 10, 1), new DateOnly(2021, 12, 31), null),
             new Zeitraumangabe("b3", BoerseAnna, new DateOnly(2023, 1, 1), new DateOnly(2024, 12, 31), null)
         ],
-        OhneListe = [LedgerAnna, LedgerBert]
+        OhneListe = [LedgerAnna, LedgerBert],
+        Staende =
+        [
+            Stand("s1", LedgerAnna, new DateOnly(2021, 1, 5), new() { ["ETH"] = 6.997m }),
+            Stand("s2", LedgerAnna, new DateOnly(2026, 12, 30), new() { ["ETH"] = 6.997m }),
+            Stand("s3", LedgerBert, new DateOnly(2026, 12, 30), new() { ["BTC"] = 0.1339m, ["ADA"] = 51.2m }, "Vermutlich Staking, noch nicht eingetragen"),
+            Stand("s4", BoerseAnna, new DateOnly(2026, 12, 30), new() { ["BTC"] = 0.2795m, ["ETH"] = 1.648m, ["ADA"] = 1855m, ["SOL"] = 35.4m, ["USDC"] = 4372.15m }, quelle: Standquelle.Boerse)
+        ]
     };
+
+    private static Standeintrag Stand(string id, string wallet, DateOnly tag, Dictionary<string, decimal> mengen, string? notiz = null, Standquelle quelle = Standquelle.Eingetragen)
+        => new(id, wallet, tag, new DateTimeOffset(2026, 12, 30, 17, 0, 0, TimeSpan.Zero), quelle, mengen, notiz);
+
     private Grundlage _grundlage;
 
     public Beispieldaten() => _grundlage = Erstelle(Zuordnungsbuch.Leer, _importe);
@@ -107,9 +118,9 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
             _assistent = aenderung(_assistent);
     }
 
-    public Binancezugang? Zugang(string wallet) => _zugaenge.GetValueOrDefault(wallet);
+    public Boersenzugang? Zugang(string wallet) => _zugaenge.GetValueOrDefault(wallet);
 
-    public void Merke(string wallet, Binancezugang? zugang)
+    public void Merke(string wallet, Boersenzugang? zugang)
     {
         if (zugang is null)
             _zugaenge.TryRemove(wallet, out _);
@@ -137,18 +148,23 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
         static DateTimeOffset Am(int jahr, int monat, int tag, int stunde = 12) => new(jahr, monat, tag, stunde, 0, 0, TimeSpan.Zero);
         void Handel(DateTimeOffset zeit, string wallet, string von, decimal vonMenge, string nach, decimal nachMenge)
             => handel.Add(new Handelszeile(++id, zeit, wallet, von, vonMenge, 0m, nach, nachMenge, 0m));
-        void Bewegung(DateTimeOffset zeit, string wallet, bool eingang, string symbol, decimal menge, decimal gebuehr = 0m, string? hash = null, string? kommentar = null)
-            => transaktionen.Add(new Transaktionszeile(++id, zeit, wallet, eingang, symbol, menge, gebuehr, hash, null, kommentar));
+        void Bewegung(DateTimeOffset zeit, string wallet, bool eingang, string symbol, decimal menge, decimal gebuehr = 0m, string? hash = null, string? kommentar = null, string? adresse = null)
+            => transaktionen.Add(new Transaktionszeile(++id, zeit, wallet, eingang, symbol, menge, gebuehr, hash, null, kommentar, Adresse: adresse));
         // Erfunden, aber im richtigen Format, damit es einen Link gibt; der Explorer kennt sie nicht.
         string Nummer(string symbol, string zusatz = "")
         {
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"beispiel-{id}{zusatz}")));
             return symbol switch { "BTC" => hash, "ETH" => "0x" + hash, _ => $"beispiel-{id}" };
         }
+        static string? Adresse(string symbol, string wallet)
+        {
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"beispiel-{wallet}")));
+            return symbol switch { "BTC" => "bc1q" + hash[..38].Replace('b', 'q').Replace('1', 'z'), "ETH" => "0x" + hash[..40], _ => null };
+        }
         void Transfer(DateTimeOffset zeit, string von, string nach, string symbol, decimal menge, decimal gebuehr, string? abgang = null, string? zugang = null)
         {
             var hash = Nummer(symbol);
-            Bewegung(zeit, von, false, symbol, menge, gebuehr, abgang ?? hash);
+            Bewegung(zeit, von, false, symbol, menge, gebuehr, abgang ?? hash, adresse: Adresse(symbol, nach));
             Bewegung(zeit.AddMinutes(20), nach, true, symbol, menge - gebuehr, 0m, zugang ?? hash);
         }
 
@@ -195,7 +211,7 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
             ],
             Walletnamen = new Dictionary<string, string>
             {
-                [MarktAnna] = "Marktplatz", [BoerseAnna] = "Binance", [LedgerAnna] = "Ledger", [MarktBert] = "Marktplatz", [LedgerBert] = "Ledger", [BrokerBert] = "Broker", [BoerseBert] = "Binance"
+                [MarktAnna] = "bitcoin.de", [BoerseAnna] = "Binance", [LedgerAnna] = "Ledger", [MarktBert] = "bitcoin.de", [LedgerBert] = "Ledger", [BrokerBert] = "Bitpanda", [BoerseBert] = "Binance"
             },
             Regeln = [new Kommentarregel("Zahlung", false, Einstufung.Zahlung), new Kommentarregel("Staking", true, Einstufung.OhneKosten)],
             OffenePunkte = [new OffenerPunkt("Kontoauszug 2025 fehlt", "Der Auszug der Börse reicht nur bis Ende 2024.")]

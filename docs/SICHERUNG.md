@@ -7,7 +7,7 @@ Die Daten liegen in der Datenbank in Azure. Die NAS holt davon jeden Tag eine ve
 - **Verschlüsselt wird in der Anwendung**, bevor etwas hinausgeht. Sie kennt nur den öffentlichen Schlüssel. Lesen kann eine Sicherung nur, wer die Datei mit dem privaten Schlüssel hat; weder die Anwendung noch die NAS hat sie.
 - **Die NAS holt ab** über `https`, die Anwendung schickt nichts. Sie meldet sich mit einem Zugangsschlüssel an, von dem die Anwendung nur den Hash behält. Er öffnet nur `/api/backup/plan`, `/database` und `/completed`. Am Router muss nichts geöffnet werden.
 - **Eine Sicherung ist ein einziges Paket** mit allen Dateien in ihrer gültigen Fassung: Rohdaten, Entscheidungen, Kurse, Zuordnungen, eingelesene Originale, festgeschriebene Jahre und ihre Nachweise. Auf der NAS sind auch keine Dateinamen lesbar, in denen Personen vorkommen.
-- **Nicht dabei** ist, was man neu anlegt: Zugänge und Passwörter, der Zugang der NAS und die Leseschlüssel für Binance. Auch ältere Fassungen derselben Datei bleiben nur in der Datenbank.
+- **Nicht dabei** ist, was man neu anlegt: Zugänge und Passwörter, der Zugang der NAS und die Leseschlüssel für die Börsen. Auch ältere Fassungen derselben Datei bleiben nur in der Datenbank.
 
 Das Abholprogramm und das Dateiformat sind die der Buchhaltung; dort steht auch die Beschreibung im Einzelnen. Hier läuft es als zweiter Container mit eigenem Ordner und eigenem Schlüssel. Aufgehoben werden die letzten 30 Tage, 12 Monate und jedes Jahr. Gezählt wird nur, wovon es eine Sicherung gibt.
 
@@ -91,7 +91,7 @@ Für den Umzug vom eigenen Rechner und für den Ernstfall. Das geht nur, solange
 
 2. In der Anwendung unter **Sicherung** bei „Daten einspielen“ auswählen. Sie rechnet noch einmal nach und übernimmt alles oder nichts.
 3. Die ZIP-Datei löschen, auch aus dem Papierkorb: **Sie ist nicht verschlüsselt.**
-4. Sicherung und Binance neu einrichten.
+4. Sicherung und Leseschlüssel der Börsen neu einrichten.
 
 ## Für Entwickler
 

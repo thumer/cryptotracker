@@ -6,10 +6,11 @@ import { herkunftBestandAbfrage, herkunftVorgangAbfrage } from '../api/abfragen.
 import type { Behandlung, Ergebnisteil, Herkunft } from '../api/typen.ts'
 import { Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter, Zahl } from '../ui/Bausteine.tsx'
 import { datum, euro, menge } from '../ui/format.ts'
-import { artText, ohneWahlText } from '../vorgaenge/texte.ts'
+import { artText, ohneWahlText, steuerText, zweckText } from '../vorgaenge/texte.ts'
 import { MengenText } from '../vorgaenge/VorgaengeSeite.tsx'
 import { Blockchain } from './Blockchain.tsx'
 import { Flussbild } from './Flussbild.tsx'
+import { Gegenwallet } from './Gegenwallet.tsx'
 import { Schritte } from './Schritte.tsx'
 
 const bestandRoute = getRouteApi('/herkunft')
@@ -73,6 +74,7 @@ export function VorgangSeite() {
       titel={artText[vorgang.art]}
       unter={
         <>
+          {zweckText[vorgang.art] ? <span className="rounded-control border border-line-strong px-2 text-sm font-medium text-ink">{zweckText[vorgang.art]}</span> : null}
           <span className="tabular-nums">{datum(vorgang.tag)}</span>
           <span className="inline-flex flex-wrap items-center gap-x-2 font-medium text-ink tabular-nums"><MengenText zeile={vorgang} /></span>
           <span>
@@ -88,7 +90,11 @@ export function VorgangSeite() {
           {vorgang.gewinn !== null ? <Zahl titel={vorgang.gewinn < 0 ? 'Steuerlicher Verlust' : 'Steuerlicher Gewinn'} wert={euro(vorgang.gewinn)} /> : null}
         </>
       }
-      vorher={<Blockchain vorgang={vorgang} />}
+      vorher={<>
+        {steuerText[vorgang.art] ? <p className="max-w-3xl text-ink-muted">{steuerText[vorgang.art]}{vorgang.notiz ? <> In den eingelesenen Daten steht dazu: „{vorgang.notiz}“.</> : null}</p> : null}
+        <Blockchain vorgang={vorgang} />
+        {vorgang.gegenwallet ? <Gegenwallet key={`${vorgang.id}-${vorgang.gegenwallet.wallet}`} vorgang={vorgang} genannt={vorgang.gegenwallet} /> : null}
+      </>}
       dazu={teile.length > 0 ? <Teile teile={teile} symbol={vorgang.vonSymbol ?? ''} /> : null}
     />
   )
@@ -123,11 +129,11 @@ function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, vorher, dazu }
       {herkunft.bild.faeden.length > 0 ? (
         <section aria-label="Weg der Coins" className="grid grid-cols-1 gap-3">
           <Umschalter titel="Darstellung" wert={ansicht} onWahl={setAnsicht} wahl={[{ wert: 'bild', text: 'Bild' }, { wert: 'schritte', text: 'Schritt für Schritt' }]} />
-          <Karte>{ansicht === 'bild' ? <Flussbild bild={herkunft.bild} /> : <Schritte bild={herkunft.bild} />}</Karte>
+          <Karte>{ansicht === 'bild' ? <Flussbild key={herkunft.vorgang?.id} bild={herkunft.bild} angaben={herkunft.angaben} hier={herkunft.vorgang?.id} /> : <Schritte bild={herkunft.bild} angaben={herkunft.angaben} hier={herkunft.vorgang?.id} />}</Karte>
         </section>
       ) : null}
       {dazu}
-      {herkunft.vorgang?.notiz ? <p className="text-sm break-words text-ink-muted">Text aus dem Import: {herkunft.vorgang.notiz}</p> : null}
+      {herkunft.vorgang?.notiz && !steuerText[herkunft.vorgang.art] ? <p className="text-sm break-words text-ink-muted">Text aus dem Import: {herkunft.vorgang.notiz}</p> : null}
     </div>
   )
 }

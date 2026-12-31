@@ -25,7 +25,7 @@ function Ansicht({ daten }: { daten: Jahr }) {
   // Festgeschrieben zählt, was damals herauskam, auch wenn sich die Daten danach geändert haben.
   const e = gueltig?.ergebnis ?? n.ergebnis
   const klaerung = useQuery(klaerungAbfrage).data
-  const fragen = klaerung ? klaerung.offen.length + klaerung.notizen.length : 0
+  const fragen = klaerung ? klaerung.offen.length + klaerung.offeneWege.length + klaerung.notizen.length : 0
   const s = saldo(e)
 
   return (

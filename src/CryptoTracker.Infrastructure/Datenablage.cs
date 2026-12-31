@@ -11,7 +11,7 @@ using CryptoTracker.Infrastructure.Import;
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>Die eigenen Daten. Gerechnet wird neu, sobald sich etwas daran ändert.</summary>
-public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweisablage, ISicherungsquelle, IImportablage, IBinancezugaenge, IAssistentablage
+public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweisablage, ISicherungsquelle, IImportablage, IBoersenzugaenge, IAssistentablage
 {
     protected const string DatenDatei = "daten.json", EntscheidungenDatei = "entscheidungen.json", KurseDatei = "kurse.json";
     private const string ZuordnungenDatei = "zuordnungen.json", Nachweise = "finanzamt/", ImporteDatei = "importe.json", Originale = "importe/";
@@ -89,13 +89,13 @@ public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweis
         }
     }
 
-    public Binancezugang? Zugang(string wallet)
+    public Boersenzugang? Zugang(string wallet)
     {
         lock (_sperre)
             return Zugaenge().GetValueOrDefault(wallet) is { } z ? z with { Geheimnis = Geheimnisschutz.Oeffne(z.Geheimnis ?? "") } : null;
     }
 
-    public void Merke(string wallet, Binancezugang? zugang)
+    public void Merke(string wallet, Boersenzugang? zugang)
     {
         lock (_sperre)
         {
@@ -119,7 +119,7 @@ public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweis
             speicher.SchreibeEinstellung(AssistentDatei, Bytes(aenderung(Assistentbuch())));
     }
 
-    private Dictionary<string, Binancezugang> Zugaenge() => Lies<Dictionary<string, Binancezugang>>(speicher.LiesEinstellung(BinanceDatei), BinanceDatei) ?? [];
+    private Dictionary<string, Boersenzugang> Zugaenge() => Lies<Dictionary<string, Boersenzugang>>(speicher.LiesEinstellung(BinanceDatei), BinanceDatei) ?? [];
 
     public void Aendere(Func<Zuordnungsbuch, Zuordnungsbuch> aenderung)
     {

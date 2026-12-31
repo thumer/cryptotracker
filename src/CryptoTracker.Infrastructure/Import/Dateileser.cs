@@ -110,7 +110,7 @@ public sealed partial class Dateileser : IDateileser
         var (zeit, coin, menge, gebuehr, hash) = (z.Zeit(Zeitspalten), z.Pflicht("coin"), z.Menge("amount"), z.MengeOder0("fee", "transactionfee"), z.Text("txid"));
         var kommentar = z.Text("comment", "kommentar");
         var fund = eingang ? Fund.Ein(zeit, coin, menge, hash, kommentar, Buchungsart.Zugang(kommentar ?? "")) : Fund.Aus(zeit, coin, menge, gebuehr, hash, kommentar);
-        yield return MitZustand(fund, coin, z.Text("status"));
+        yield return MitZustand(fund, coin, z.Text("status")).An(z.Text("address"));
     }
 
     private static Fund MitZustand(Fund fund, string coin, string? zustand)
@@ -176,9 +176,9 @@ public sealed partial class Dateileser : IDateileser
         {
             var gebuehr = z.Text("feeasset") is { } g && g != coin ? 0m : z.MengeOder0("fee");
             var text = z.Text("comment") ?? (art is "deposit" or "withdrawal" or "transfer" ? null : art);
-            yield return string.Equals(z.Text("inout"), "outgoing", StringComparison.OrdinalIgnoreCase)
+            yield return (string.Equals(z.Text("inout"), "outgoing", StringComparison.OrdinalIgnoreCase)
                 ? Fund.Aus(zeit, coin, menge, gebuehr, id, text)
-                : Fund.Ein(zeit, coin, menge, id, text, Buchungsart.Zugang(art));
+                : Fund.Ein(zeit, coin, menge, id, text, Buchungsart.Zugang(art))).An(z.Text("address"));
         }
     }
 
@@ -222,10 +222,10 @@ public sealed partial class Dateileser : IDateileser
                 case "Netzwerk-Gebühr":
                     break;
                 case "Auszahlung":
-                    yield return Fund.Aus(zeit, coin, -menge, referenz is null ? 0m : gebuehren.GetValueOrDefault((referenz, coin)), referenz, z.Text("kommentar"));
+                    yield return Fund.Aus(zeit, coin, -menge, referenz is null ? 0m : gebuehren.GetValueOrDefault((referenz, coin)), referenz, z.Text("kommentar")).An(z.Text("adresse", "btcadresse"));
                     break;
                 case "Einzahlung":
-                    yield return Fund.Ein(zeit, coin, menge, referenz, z.Text("kommentar"));
+                    yield return Fund.Ein(zeit, coin, menge, referenz, z.Text("kommentar")).An(z.Text("adresse", "btcadresse"));
                     break;
                 default:
                     if (menge > 0m)
@@ -244,12 +244,12 @@ public sealed partial class Dateileser : IDateileser
     private static IEnumerable<Fund> Vorlage(Zeile z)
     {
         var (zeit, coin, menge, gebuehr) = (z.Zeit("datumutc", "datum"), z.Pflicht("coin"), z.Menge("amount"), z.MengeOder0("transactionfee", "fee"));
-        yield return z.Pflicht("typ").ToLowerInvariant() switch
+        yield return (z.Pflicht("typ").ToLowerInvariant() switch
         {
             "eingang" => Fund.Ein(zeit, coin, menge, z.Text("txid"), z.Text("kommentar", "comment"), Buchungsart.Zugang(z.Text("kommentar", "comment") ?? "")),
             "ausgang" => Fund.Aus(zeit, coin, menge, gebuehr, z.Text("txid"), z.Text("kommentar", "comment")),
             _ => throw new FormatException("typ")
-        };
+        }).An(z.Text("address", "adresse"));
     }
 
     private static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");

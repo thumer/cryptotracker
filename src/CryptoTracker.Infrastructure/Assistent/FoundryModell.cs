@@ -104,6 +104,16 @@ public sealed partial class FoundryModell(HttpClient http, TokenCredential anmel
     internal static JsonArray Eingabe(IReadOnlyList<Modelleintrag> verlauf) => new([.. verlauf.Select(e => e switch
     {
         Modelltext t => new JsonObject { ["type"] = "message", ["role"] = t.VonPerson ? "user" : "assistant", ["content"] = t.Text },
+        Modellbilder b => new JsonObject
+        {
+            ["type"] = "message", ["role"] = "user",
+            ["content"] = new JsonArray(
+            [
+                new JsonObject { ["type"] = "input_text", ["text"] = b.Text },
+                // „high“, weil es auf jede Nachkommastelle ankommt.
+                .. b.Bilder.Select(i => new JsonObject { ["type"] = "input_image", ["image_url"] = $"data:{i.Medientyp};base64,{Convert.ToBase64String(i.Inhalt)}", ["detail"] = "high" })
+            ])
+        },
         Werkzeugergebnis w => new JsonObject { ["type"] = "function_call_output", ["call_id"] = w.AufrufId, ["output"] = w.Ergebnis },
         Modellrohdaten r => JsonNode.Parse(r.Json),
         _ => throw new InvalidOperationException($"Unbekannter Eintrag {e.GetType().Name}.")

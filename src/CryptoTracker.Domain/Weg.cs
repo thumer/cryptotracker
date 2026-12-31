@@ -17,7 +17,8 @@ public sealed record WegEnde(string PostenId, string VorgangId, DateTimeOffset Z
 public sealed record WegSchritt(string PostenId, decimal Menge);
 
 /// <summary>Dieselben Coins vom ersten Zugang bis zum Ziel. Der Einstand bleibt über jeden Tausch gleich.</summary>
-public sealed record WegFaden(IReadOnlyList<WegSchritt> Schritte, decimal Einstand);
+/// <param name="Ende"><c>null</c>, wenn die Coins am Ende noch da sind.</param>
+public sealed record WegFaden(IReadOnlyList<WegSchritt> Schritte, decimal Einstand, WegEnde? Ende = null);
 
 /// <summary>
 /// Der vollständige Weg genau der Coins, die in einem Bestand liegen oder mit einem Vorgang weggegangen sind,
@@ -44,21 +45,46 @@ public sealed record Weg(
     public static Weg ZumBestand(Ergebnis ergebnis, string wallet, string symbol, Topf? topf = null)
         => Zurueck(ergebnis, ergebnis.Bestand
             .Where(p => p.Wallet == wallet && p.Symbol == symbol && (topf is null || p.Topf == topf))
-            .Select(p => (p.Id, p.Menge * p.Schwundfaktor)), []);
+            .Select(p => (p.Id, p.Menge * p.Schwundfaktor, (WegEnde?)null)));
 
     /// <summary>Der Weg zu einem Verkauf, einem Tausch, einem Transfer oder einem anderen Abgang.</summary>
     public static Weg ZumVorgang(Ergebnis ergebnis, string vorgangId)
     {
         var bewegungen = ergebnis.Bewegungen.Where(b => b.VorgangId == vorgangId).ToList();
-        var ziele = bewegungen.Where(b => b.NachPostenId is not null && b.Art != BewegungArt.Unbelegt).Select(b => (b.NachPostenId!, b.NachMenge));
-        var abgaenge = bewegungen.Where(b => b.NachPostenId is null).ToList();
-        return Zurueck(
-            ergebnis,
-            ziele.Concat(abgaenge.Select(b => (b.VonPostenId!, b.VonMenge))),
-            abgaenge.Select(b => new WegEnde(b.VonPostenId!, b.VorgangId, b.Zeit, b.Art, b.VonMenge)).ToList());
+        return Zurueck(ergebnis, Entstanden(bewegungen).Select(b => (b.NachPostenId!, b.NachMenge, (WegEnde?)null))
+            .Concat(bewegungen.Where(b => b.NachPostenId is null).Select(Abgegangen)));
     }
 
-    private static Weg Zurueck(Ergebnis ergebnis, IEnumerable<(string PostenId, decimal Menge)> ziele, IReadOnlyList<WegEnde> enden)
+    /// <summary>
+    /// Derselbe Weg, aber über den Vorgang hinaus bis heute: Jeder Faden endet dort, wo die Coins jetzt liegen
+    /// oder wo sie verkauft, bezahlt oder verloren wurden.
+    /// </summary>
+    public static Weg DurchVorgang(Ergebnis ergebnis, string vorgangId)
+    {
+        var weiter = ergebnis.Bewegungen.Where(b => b.VonPostenId is not null).ToLookup(b => b.VonPostenId!);
+        var bestand = ergebnis.Bestand.ToLookup(p => p.Id);
+        var bewegungen = ergebnis.Bewegungen.Where(b => b.VorgangId == vorgangId).ToList();
+        var ziele = bewegungen.Where(b => b.NachPostenId is null).Select(Abgegangen).ToList();
+        var offen = new Queue<string>(Entstanden(bewegungen).Select(b => b.NachPostenId!));
+        while (offen.TryDequeue(out var id))
+        {
+            ziele.AddRange(bestand[id].Select(p => (p.Id, p.Menge * p.Schwundfaktor, (WegEnde?)null)));
+            foreach (var b in weiter[id])
+                if (b.NachPostenId is { } nach)
+                    offen.Enqueue(nach);
+                else
+                    ziele.Add(Abgegangen(b));
+        }
+        return Zurueck(ergebnis, ziele);
+    }
+
+    /// <summary>Ohne die Posten, die nur einen Fehlbestand dieses Vorgangs auffüllen: Sie sind im selben Augenblick wieder weg.</summary>
+    private static IEnumerable<Bewegung> Entstanden(IEnumerable<Bewegung> bewegungen) => bewegungen.Where(b => b.NachPostenId is not null && b.Art != BewegungArt.Unbelegt);
+
+    private static (string PostenId, decimal Menge, WegEnde? Ende) Abgegangen(Bewegung b)
+        => (b.VonPostenId!, b.VonMenge, new WegEnde(b.VonPostenId!, b.VorgangId, b.Zeit, b.Art, b.VonMenge));
+
+    private static Weg Zurueck(Ergebnis ergebnis, IEnumerable<(string PostenId, decimal Menge, WegEnde? Ende)> ziele)
     {
         var herkunft = ergebnis.Bewegungen.Where(b => b.NachPostenId is not null).ToDictionary(b => b.NachPostenId!);
         var mengen = new Dictionary<string, decimal>();
@@ -67,7 +93,7 @@ public sealed record Weg(
 
         foreach (var ziel in ziele)
         {
-            var (id, menge) = ziel;
+            var (id, menge, _) = ziel;
             var schritte = new List<WegSchritt>();
             while (true)
             {
@@ -85,7 +111,7 @@ public sealed record Weg(
 
             schritte.Reverse();
             var letzter = ergebnis.Entstanden[ziel.PostenId];
-            faeden.Add(new WegFaden(schritte, letzter.Einstand * ziel.Menge / letzter.Menge));
+            faeden.Add(new WegFaden(schritte, letzter.Einstand * ziel.Menge / letzter.Menge, ziel.Ende));
         }
 
         var bloecke = mengen
@@ -99,6 +125,6 @@ public sealed record Weg(
             })
             .OrderBy(b => b.Zeit).ThenBy(b => b.PostenId, StringComparer.Ordinal)
             .ToList();
-        return new Weg(bloecke, fluesse.Values.ToList(), enden, faeden);
+        return new Weg(bloecke, fluesse.Values.ToList(), faeden.Select(f => f.Ende).OfType<WegEnde>().ToList(), faeden);
     }
 }

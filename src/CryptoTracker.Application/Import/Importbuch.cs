@@ -41,6 +41,11 @@ public sealed record Importbuch
     public IReadOnlyList<Zeitraumangabe> Zeitraeume { get; init; } = [];
     /// <summary>Wallets, für die es keine Liste zum Einlesen gibt.</summary>
     public IReadOnlyList<string> OhneListe { get; init; } = [];
+    /// <summary>Was an einem Tag wirklich in einem Wallet war; dient nur dem Vergleich.</summary>
+    public IReadOnlyList<Standeintrag> Staende { get; init; } = [];
+
+    /// <summary>Adressen zu Zeilen, die beim ersten Einlesen keine hatten. Ändern nichts am Bestand.</summary>
+    public IReadOnlyDictionary<int, string> Adressen { get; init; } = new Dictionary<int, string>();
 
     /// <summary>Fügt einen Import an und gibt seinen Zeilen ihre endgültigen Nummern.</summary>
     public Importbuch Mit(Importlauf lauf)
@@ -62,6 +67,7 @@ public sealed record Importbuch
             Importe = Importe.Where(i => i.Id != importId).ToList(),
             Einstufungen = Einstufungen.Where(e => !ids.Contains(e.Key)).ToDictionary(),
             Gegenwallets = Gegenwallets.Where(e => !ids.Contains(e.Key)).ToDictionary(),
+            Adressen = Adressen.Where(e => !ids.Contains(e.Key)).ToDictionary(),
             Zeitraeume = Zeitraeume.Where(z => z.ImportId != importId).ToList()
         };
     }
@@ -75,6 +81,8 @@ public sealed record Importbuch
         var rest = OhneListe.Where(w => w != wallet);
         return this with { OhneListe = vorhanden ? rest.ToList() : rest.Append(wallet).ToList() };
     }
+
+    public Importbuch MitAdressen(IReadOnlyDictionary<int, string> adressen) => adressen.Count == 0 ? this : this with { Adressen = Vereint(Adressen, adressen) };
 
     public Importbuch Mit(NeuesWallet wallet) => this with { Wallets = [.. Wallets, wallet] };
 
@@ -93,7 +101,8 @@ public sealed record Importbuch
     }
 
     public Daten Ergaenze(Daten daten) => new(
-        [.. daten.Handel, .. Importe.SelectMany(i => i.Handel)], [.. daten.Transaktionen, .. Importe.SelectMany(i => i.Transaktionen)]);
+        [.. daten.Handel, .. Importe.SelectMany(i => i.Handel)],
+        daten.Transaktionen.Concat(Importe.SelectMany(i => i.Transaktionen)).Select(t => t.Adresse is null && Adressen.TryGetValue(t.Id, out var a) ? t with { Adresse = a } : t).ToList());
 
     public Entscheidungen Ergaenze(Entscheidungen e) => e with
     {

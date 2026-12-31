@@ -11,3 +11,14 @@ test('Der Filter „mit Link zur Blockchain“ lässt nur Vorgänge mit Link dur
   assert.equal(passt(zeile([]), { art: 'alles', blockchain: true }), false)
   assert.equal(passt(zeile([]), { art: 'alles' }), true)
 })
+
+test('Überweisungen umfassen auch solche für Einkäufe und mit offenem Verbleib', () => {
+  for (const art of ['Transfer', 'Zahlung', 'Verloren'] as const) assert.equal(passt({ ...zeile([]), art }, { art: 'transfer' }), true)
+  assert.equal(passt({ ...zeile([]), art: 'Verkauf' }, { art: 'transfer' }), false)
+})
+
+test('Die Suche findet Wörter aus dem Vermerk, egal in welcher Reihenfolge und Schreibung', () => {
+  const z = { ...zeile([]), notiz: 'an Tauschbörse (Anna)', walletname: 'Binance', vonSymbol: 'USDT' } as Vorgangszeile
+  assert.equal(passt(z, { art: 'alles', suche: 'usdt TAUSCH' }), true)
+  assert.equal(passt(z, { art: 'alles', suche: 'tausch ledger' }), false)
+})

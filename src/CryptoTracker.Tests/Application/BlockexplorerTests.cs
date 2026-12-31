@@ -69,6 +69,52 @@ public sealed class BlockexplorerTests
         Blockexplorer.Intern("XYZ", "Internal transfer 12345").Should().BeFalse();
     }
 
+    private static readonly string Base58 = new('A', 33);
+
+    [Fact]
+    public void Adresse_JeCoinZumRichtigenExplorer()
+    {
+        string? Link(string symbol, string adresse) => Blockexplorer.Empfaenger(symbol, adresse)?.Link?.Adresse;
+        var evm = "0x" + Hex[..40];
+
+        Link("BTC", "1" + Base58).Should().Be($"https://mempool.space/de/address/1{Base58}");
+        Link("BTC", " bc1q" + new string('z', 38) + " ").Should().Be("https://mempool.space/de/address/bc1q" + new string('z', 38));
+        Link("LTC", "L" + Base58).Should().Be($"https://litecoinspace.org/de/address/L{Base58}");
+        Link("DASH", "X" + Base58).Should().Be($"https://insight.dash.org/insight/address/X{Base58}");
+        Link("XRP", "r" + Base58).Should().Be($"https://livenet.xrpl.org/accounts/r{Base58}");
+        Link("USDT", evm).Should().Be($"https://etherscan.io/address/{evm}");
+        Link("BNB", evm).Should().Be($"https://blockscan.com/address/{evm}");
+        Link("IOTA", "iota1" + new string('q', 59)).Should().StartWith("https://archive.explorer.iota.org/chrysalis-mainnet/search/iota1");
+        Link("IOTA", new string('A', 90)).Should().StartWith("https://archive.explorer.iota.org/legacy-mainnet/search/AAA");
+    }
+
+    [Theory]
+    [InlineData("BTC", "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/../x")]
+    [InlineData("BTC", "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0")]
+    [InlineData("BTC", "javascript:alert(1)")]
+    [InlineData("USDT", "TAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    [InlineData("XYZ", "1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    public void AdresseOhnePassendesFormat_StehtDaAberOhneLink(string symbol, string adresse)
+        => Blockexplorer.Empfaenger(symbol, adresse).Should().Be(new Empfaenger(adresse, null));
+
+    [Fact]
+    public void WegDerCoins_NenntJeUeberweisungKommentarLinkUndAdresse()
+    {
+        var zeit = new DateTimeOffset(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var grundlage = Grundlage.Berechne(new Entscheidungen { Wallets = [new("boerse", "Anna"), new("ledger", "Anna")] },
+            [new Handelszeile(1, zeit.AddDays(-1), "boerse", "EUR", 100m, 0m, "BTC", 1m, 0m)],
+            [
+                new Transaktionszeile(2, zeit, "boerse", false, "BTC", 1m, 0m, Hex, Kommentar: "ans Wallet", Adresse: "1" + Base58),
+                new Transaktionszeile(3, zeit.AddMinutes(5), "ledger", true, "BTC", 1m, 0m, Hex)
+            ], new Dictionary<string, decimal?>());
+
+        var angabe = Herkunftsauskunft.ZumBestand(grundlage, Kursliste.Leer, "ledger", "BTC", null, new DateOnly(2024, 2, 1))!.Angaben.Should().ContainSingle().Which;
+        angabe.Key.Should().Be("X2");
+        angabe.Value.Notiz.Should().Be("ans Wallet");
+        angabe.Value.Links.Should().ContainSingle();
+        angabe.Value.Empfaenger!.Link!.Adresse.Should().EndWith("/address/1" + Base58);
+    }
+
     private static Vorgangszeile Transfer(string? abgang, string? zugang)
     {
         var zeit = new DateTimeOffset(2024, 1, 1, 12, 0, 0, TimeSpan.Zero);

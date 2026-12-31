@@ -109,7 +109,9 @@ public sealed class Assistentwerkzeuge(IGrundlagenquelle quelle, IKursquelle kur
     {
         var k = Klaerung.Erstelle(quelle.Lade(), await kurse.LadeAsync(abbruch), ablage.Importbuch(), ablage.Zeilen());
         object Punkt(Klaerpunkt p) => new { p.Art, id = p.VorgangId, p.Tag, p.Person, wallet = p.Walletname, p.Symbol, p.Menge, betroffenEuro = p.Betroffen, p.Eingang };
-        return new { offen = k.Offen.Take(HoechstensZeilen).Select(Punkt), ohneFolgen = k.Erledigt.Count, k.FehlendeKurse,
+        return new { offen = k.Offen.Take(HoechstensZeilen).Select(Punkt),
+            // „Rest“ liegt laut Rechnung in einem Wallet ohne Liste, bei „Fehlt“ ging mehr weg, als da war.
+            offeneWege = k.OffeneWege.Take(HoechstensZeilen).Select(w => new { w.Art, id = w.VorgangId, w.Tag, w.Person, wallet = w.Walletname, w.Symbol, w.Menge, wertEuro = w.Wert }), ohneFolgen = k.Erledigt.Count, k.FehlendeKurse,
             // Frei geschriebener Text einer Person geht nicht an das Modell; es erfährt nur, dass es ihn gibt.
             festgehaltenePunkteAufDerSeite = k.Notizen.Count };
     }

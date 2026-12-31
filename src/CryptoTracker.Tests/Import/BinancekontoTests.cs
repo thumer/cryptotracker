@@ -110,7 +110,7 @@ public class BinancekontoTests
         var boerse = new Boerse(new() { ["/sapi/v1/account/apiRestrictions"] = _ => (HttpStatusCode.OK, new Dictionary<string, object> { ["enableReading"] = true, ["ipRestrict"] = true, [recht] = true }) });
 
         await FluentActions.Awaiting(() => new Binancekonto(new HttpClient(boerse), "s", "g", new Uhr()).LiesAsync(Jetzt, [], new Still(), default))
-            .Should().ThrowAsync<Binancefehler>().WithMessage($"*mehr als lesen*{recht}*");
+            .Should().ThrowAsync<Boersenfehler>().WithMessage($"*mehr als lesen*{recht}*");
         boerse.Anfragen.Should().HaveCount(2, "nach der Uhrzeit und den Rechten ist Schluss");
     }
 
@@ -174,7 +174,7 @@ public class BinancekontoTests
     [InlineData((HttpStatusCode)418, -1003, "*in ein paar Minuten*")]
     [InlineData(HttpStatusCode.InternalServerError, 0, "*Status 500*")]
     public async Task Fehler_SagtWasZuTunIst(HttpStatusCode status, int code, string text)
-        => await FluentActions.Awaiting(() => Lies(new() { ["/sapi/v1/account/apiRestrictions"] = _ => (status, new { code, msg = "x" }) })).Should().ThrowAsync<Binancefehler>().WithMessage(text);
+        => await FluentActions.Awaiting(() => Lies(new() { ["/sapi/v1/account/apiRestrictions"] = _ => (status, new { code, msg = "x" }) })).Should().ThrowAsync<Boersenfehler>().WithMessage(text);
 
     [Fact]
     public void Geheimnisschutz_OeffnetNurWasErSelbstGeschuetztHat()

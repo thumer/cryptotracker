@@ -24,9 +24,11 @@ public sealed record Notizpunkt(string Titel, string Text);
 /// <param name="Notizen">Von einer Person festgehalten.</param>
 /// <param name="Offen">Davon hängt merklich etwas ab: ein heutiger Bestand oder eine Steuer.</param>
 /// <param name="Eingeordnet">Eigene Entscheidungen; sie lassen sich wieder öffnen.</param>
+/// <param name="OffeneWege">Was hier steht, steht nicht zugleich bei <paramref name="Offen"/> oder <paramref name="Erledigt"/>.</param>
 /// <param name="Erledigt">Ohne Folgen; steht nur da, damit nichts verschwiegen wird.</param>
 public sealed record Klaerungsantwort(
-    IReadOnlyList<Notizpunkt> Notizen, IReadOnlyList<Klaerpunkt> Offen, IReadOnlyList<Klaerpunkt> Erledigt, IReadOnlyList<string> FehlendeKurse, IReadOnlyList<Einordnung> Eingeordnet);
+    IReadOnlyList<Notizpunkt> Notizen, IReadOnlyList<Klaerpunkt> Offen, IReadOnlyList<Klaerpunkt> Erledigt, IReadOnlyList<string> FehlendeKurse, IReadOnlyList<Einordnung> Eingeordnet,
+    IReadOnlyList<OffenerWeg> OffeneWege);
 
 public static class Klaerung
 {
@@ -88,6 +90,11 @@ public static class Klaerung
             (zaehlt ? offen : erledigt).Add(punkt);
         }
 
+        var wege = buch is null || zeilen is null ? [] : OffeneWege.Finde(grundlage, kurse, buch, zeilen);
+        var fehlt = wege.Select(w => w.VorgangId).OfType<string>().ToHashSet();
+        foreach (var liste in new[] { offen, erledigt })
+            liste.RemoveAll(p => p.Art == KlaerungArt.BestandReichtNicht && fehlt.Contains(p.VorgangId));
+
         return new Klaerungsantwort(
             grundlage.Entscheidungen.OffenePunkte.Select(o => new Notizpunkt(o.Titel, o.Text)).ToList(),
             offen.OrderByDescending(p => p.Tag).ToList(), erledigt.OrderByDescending(p => p.Tag).ToList(),
@@ -97,7 +104,7 @@ public static class Klaerung
                 .Select(t => new Einordnung(
                     Uebernehmer.TransaktionId(t.Id), Steuerregeln.Tag(t.Zeit), namen.Person(t.Wallet), namen.Name(t.Wallet), t.Symbol, t.Menge, t.Eingang,
                     buch.Einstufungen.TryGetValue(t.Id, out var e) ? e : null, buch.Gegenwallets.GetValueOrDefault(t.Id) is { } w ? $"{namen.Name(w)} ({namen.Person(w)})" : null))
-                .ToList());
+                .ToList(), wege);
     }
 
     private static Posten Anfang(Ergebnis ergebnis, string postenId)

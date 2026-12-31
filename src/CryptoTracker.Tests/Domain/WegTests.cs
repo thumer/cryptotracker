@@ -1,4 +1,6 @@
+using CryptoTracker.Application;
 using CryptoTracker.Domain;
+using CryptoTracker.Domain.Uebernahme;
 using FluentAssertions;
 
 namespace CryptoTracker.Tests.Domain;
@@ -59,6 +61,33 @@ public class WegTests
         ]);
 
         Weg.ZumVorgang(e, "v").Ursprung.Should().ContainSingle().Which.Menge.Should().Be(3m);
+    }
+
+    [Fact]
+    public void DurchVorgang_LaeuftBisHeuteUndBisZuJedemEndeWeiter()
+    {
+        var e = Bestandsrechner.Berechne(Wallets,
+        [
+            new Kauf("k", Am(2024, 1, 1), "boerse", "ETH", 10m, 20000m),
+            new Transfer("t1", Am(2024, 2, 1), "boerse", "ETH", 8m, "ledger", 8m),
+            new Transfer("t2", Am(2024, 3, 1), "ledger", "ETH", 4m, "bitcoin.de", 4m),
+            new Verkauf("v1", Am(2024, 4, 1), "bitcoin.de", "ETH", 1m, 3000m),
+            new Verkauf("v2", Am(2024, 5, 1), "bitcoin.de", "ETH", 1m, 3000m),
+            new Abgang("weg", Am(2024, 6, 1), "ledger", "ETH", 3m, AbgangArt.Verloren)
+        ]);
+
+        // Acht Coins gingen mit t1: zwei verkauft, drei verloren, drei noch da. Was auf der Börse blieb, gehört nicht dazu.
+        var weg = Weg.DurchVorgang(e, "t1");
+        weg.Faeden.Select(f => (f.Ende?.VorgangId, f.Schritte.Count, f.Schritte[^1].Menge)).Should()
+            .BeEquivalentTo([("v1", 3, 1m), ("v2", 3, 1m), ("weg", 2, 3m), ((string?)null, 3, 2m), (null, 2, 1m)]);
+        weg.Ursprung.Single().Menge.Should().Be(8m);
+        weg.Faeden.Sum(f => f.Einstand).Should().Be(16000m);
+
+        // Jedes Ende bekommt seinen Kasten, auch zwei Verkäufe aus demselben Posten.
+        var bild = Flussbild.Erstelle(weg, new Walletnamen(new Entscheidungen { Wallets = Wallets }), new DateOnly(2024, 7, 1));
+        bild.Stationen.Where(s => s.Art is StationArt.Verkauf or StationArt.Abgang or StationArt.Heute).Select(s => (s.Art, s.Menge)).Should()
+            .BeEquivalentTo([(StationArt.Verkauf, 1m), (StationArt.Verkauf, 1m), (StationArt.Abgang, 3m), (StationArt.Heute, 2m), (StationArt.Heute, 1m)]);
+        Weg.DurchVorgang(e, "v1").Faeden.Should().ContainSingle();
     }
 
     [Fact]

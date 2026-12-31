@@ -19,9 +19,9 @@ export function Vorschau({ vorschau, zeitraum, onFertig, onZurueck }: { vorschau
   const vollstaendig = alles ? spanne : null
   const speichern = useMutation({
     mutationFn: async (): Promise<Importergebnis> => {
-      if (auswahl.size > 0) return speichereImport(vorschau.id, [...auswahl], vollstaendig)
+      if (auswahl.size > 0 || vorschau.neueAdressen > 0) return speichereImport(vorschau.id, [...auswahl], vollstaendig)
       if (vollstaendig) await merkeZeitraum(vorschau.wallet, vollstaendig)
-      return { id: '', gespeichert: 0, einzuordnen: 0, kurseFehlen: 0 }
+      return { id: '', gespeichert: 0, einzuordnen: 0, kurseFehlen: 0, adressen: 0 }
     },
     onSuccess: onFertig,
   })
@@ -33,6 +33,7 @@ export function Vorschau({ vorschau, zeitraum, onFertig, onZurueck }: { vorschau
     <div className="grid grid-cols-1 gap-5">
       <h2>{nichts ? 'Nichts Neues' : `${anzahl(neu.length, 'neue Zeile', 'neue Zeilen')}${pruefen.length > 0 ? `, ${pruefen.length} zu prüfen` : ''}`}</h2>
       {nichts ? <p>Alles aus {vorschau.zeilen.length === 0 ? 'diesem Zeitraum' : 'diesen Listen'} ist schon da.</p> : null}
+      {vorschau.neueAdressen > 0 ? <p>{anzahl(vorschau.neueAdressen, 'Überweisung, die es schon gibt, bekommt', 'Überweisungen, die es schon gibt, bekommen')} beim Speichern die Adresse, an die sie ging. Sonst ändert sich an ihnen nichts.</p> : null}
       {vorschau.hinweise.map((h) => <Hinweis key={h} art="warnung">{h}</Hinweis>)}
       {vorschau.sperre ? <Hinweis art="warnung">{vorschau.sperre}</Hinweis> : null}
 
@@ -67,12 +68,12 @@ export function Vorschau({ vorschau, zeitraum, onFertig, onZurueck }: { vorschau
 
       {speichern.isError ? <Fehler fehler={speichern.error} /> : null}
       <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-3 bg-canvas px-4 py-3">
-        {nichts && !alles ? null : (
-          <Knopf art="haupt" disabled={(auswahl.size === 0 && !alles) || (alles && !gueltig(spanne)) || speichern.isPending} onClick={() => speichern.mutate()}>
-            {speichern.isPending ? 'Wird gespeichert …' : auswahl.size === 0 ? 'Zeitraum merken' : `${anzahl(auswahl.size, 'Zeile', 'Zeilen')} speichern`}
+        {nichts && !alles && vorschau.neueAdressen === 0 ? null : (
+          <Knopf art="haupt" disabled={(auswahl.size === 0 && !alles && vorschau.neueAdressen === 0) || (alles && !gueltig(spanne)) || speichern.isPending} onClick={() => speichern.mutate()}>
+            {speichern.isPending ? 'Wird gespeichert …' : auswahl.size === 0 ? (vorschau.neueAdressen > 0 ? 'Adressen ergänzen' : 'Zeitraum merken') : `${anzahl(auswahl.size, 'Zeile', 'Zeilen')} speichern`}
           </Knopf>
         )}
-        <Knopf disabled={speichern.isPending} onClick={onZurueck}>{nichts ? 'Zurück' : 'Verwerfen'}</Knopf>
+        <Knopf disabled={speichern.isPending} onClick={onZurueck}>{nichts && vorschau.neueAdressen === 0 ? 'Zurück' : 'Verwerfen'}</Knopf>
       </div>
     </div>
   )
@@ -165,7 +166,7 @@ function Bestand({ vorschau }: { vorschau: Importvorschau }) {
       <table className="mt-2 w-full text-right tabular-nums [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 sm:[&_td:first-child]:pl-5 sm:[&_th:first-child]:pl-5">
         <thead>
           <tr className="border-b border-line text-sm text-ink-muted">
-            <th scope="col" className="text-left">Coin</th><th scope="col">Vorher</th><th scope="col">Danach</th>{mitBoerse ? <th scope="col">Laut Binance</th> : null}
+            <th scope="col" className="text-left">Coin</th><th scope="col">Vorher</th><th scope="col">Danach</th>{mitBoerse ? <th scope="col">Laut Börse</th> : null}
           </tr>
         </thead>
         <tbody>

@@ -132,6 +132,21 @@ export interface Vorgangszeile {
   links: Kettenlink[]
   /** Statt einer Nummer aus der Blockchain steht nur eine interne Angabe der Börse da. */
   nurIntern: boolean
+  empfaenger: Empfaenger | null
+  /** Von der anderen Seite gibt es keine Liste; ihr Wallet lässt sich nennen oder ändern. `wallet` ist `null`, wenn noch keines genannt ist. */
+  gegenwallet: { wallet: string | null; ziel: boolean; gegenueber: string } | null
+}
+
+/** Wohin die Coins gingen. */
+export interface Empfaenger {
+  adresse: string
+  link: Kettenlink | null
+}
+
+export interface Buchungsangabe {
+  notiz: string | null
+  links: Kettenlink[]
+  empfaenger: Empfaenger | null
 }
 
 export interface Ergebnisteil {
@@ -155,6 +170,8 @@ export interface Herkunft {
   person: string | null
   vorgang: Vorgangszeile | null
   teile: Ergebnisteil[]
+  /** Je Vorgang im Bild; fehlt, wo es nichts zum Nachsehen gibt. */
+  angaben: Partial<Record<string, Buchungsangabe>>
 }
 
 export type KlaerungArt =
@@ -194,6 +211,22 @@ export interface Klaerung {
   erledigt: Klaerpunkt[]
   fehlendeKurse: string[]
   eingeordnet: Einordnung[]
+  offeneWege: OffenerWeg[]
+}
+
+/** Hier reißt der Weg von Coins ab: `Rest` liegt in einem Wallet ohne Liste, bei `Fehlt` ging mehr weg, als da war. */
+export interface OffenerWeg {
+  art: 'Rest' | 'Fehlt'
+  vorgangId: string | null
+  /** Zu dieser Zeit schließt ein Eintrag die Lücke. */
+  tag: string
+  uhrzeit: string
+  person: string
+  wallet: string
+  walletname: string
+  symbol: string
+  menge: number
+  wert: number | null
 }
 
 export interface Zuordnungsteil {
@@ -392,12 +425,15 @@ export interface Sicherung {
   leer: boolean
 }
 
+export type Boerse = 'Binance' | 'bitcoin.de' | 'Bitpanda'
+
 export interface Importwallet {
   name: string
   anzeige: string
   person: string
   bis: string | null
-  binance: boolean
+  /** Gesetzt, wenn sich das Konto direkt abrufen lässt. */
+  boerse: Boerse | null
 }
 
 export interface Importeintrag {
@@ -445,6 +481,56 @@ export interface Abdeckung {
   wallets: Walletabdeckung[]
 }
 
+export interface Coinmenge {
+  symbol: string
+  menge: number
+}
+
+/** `echt` ist leer, wenn der Coin nicht nachgesehen wurde. */
+export interface Coinvergleich {
+  symbol: string
+  echt: number | null
+  berechnet: number
+  stimmt: boolean
+  unterschied: number
+}
+
+export interface Standansicht {
+  id: string
+  tag: string
+  zeit: string
+  quelle: 'Eingetragen' | 'Boerse'
+  notiz: string | null
+  abweichungen: number
+  coins: Coinvergleich[]
+}
+
+/** Der neueste Stand zuerst. */
+export interface Walletstaende {
+  wallet: string
+  anzeige: string
+  person: string
+  boerse: Boerse | null
+  staende: Standansicht[]
+}
+
+export interface Standuebersicht {
+  /** Ob sich Mengen aus Bildern auslesen lassen. */
+  bilder: boolean
+  wallets: Walletstaende[]
+}
+
+export interface Bildcoin {
+  symbol: string
+  menge: number
+  unsicher: boolean
+}
+
+export interface Bildergebnis {
+  coins: Bildcoin[]
+  tag: string | null
+}
+
 export type Zeilenzustand = 'Neu' | 'Vorhanden' | 'Pruefen' | 'Ausgelassen'
 
 export interface Fund {
@@ -468,6 +554,7 @@ export interface Importvorschau {
   bestand: { symbol: string; vorher: number; nachher: number; lautBoerse: number | null }[]
   hinweise: string[]
   sperre: string | null
+  neueAdressen: number
 }
 
 export interface Importergebnis {
@@ -475,9 +562,25 @@ export interface Importergebnis {
   gespeichert: number
   einzuordnen: number
   kurseFehlen: number
+  adressen: number
 }
 
-export interface Binancelage {
+export interface Eigeneintrag {
+  wallet: string
+  eingang: boolean
+  tag: string
+  uhrzeit: string
+  coin: string
+  menge: number
+  gebuehr: number
+  einstufung: Einstufung | null
+  gegenwallet: string | null
+  kommentar: string
+  transaktionsnummer: string
+  adresse: string
+}
+
+export interface Boersenlage {
   schluesselSeit: string | null
   ab: string
   lauf: { wallet: string; schritt: string; fertig: number; gesamt: number; vorschau: Importvorschau | null; fehler: string | null; laeuft: boolean; zeitraum: Zeitraum | null } | null

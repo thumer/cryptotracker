@@ -65,11 +65,11 @@ Ist ein erfasster Verkauf größer als der Neubestand, sind die Coins schon weg.
 
 1. **Bestand** – je Person zwei Töpfe mit Wert, Anschaffungskosten und möglicher Steuer; darunter die Bestände, wahlweise nach Coin oder nach Börse/Wallet gruppiert.
 2. **Herkunft** – der Weg eines Bestands als Flussbild vom Euro bis zum heutigen Wallet. Ein Klick auf einen Abschnitt öffnet die Buchungen dahinter.
-3. **Vorgänge** – alle Käufe, Tausche, Transfers und Verkäufe mit ihrer Zuordnung.
+3. **Vorgänge** – alle Käufe, Tausche, Überweisungen und Verkäufe mit ihrer Zuordnung. Was ein Wallet verlässt, heißt auf einen Blick „Überweisung“; darunter steht, wofür: eigenes Wallet, Übergabe, Einkauf, Geschenk, verloren oder Verbleib offen, Verbleib unbekannt. Für Bestand und Steuer zählt nur dieser Zweck. Die Suche findet Wörter aus dem Vermerk des Imports, Wallet und Coin.
 4. **Verkauf planen** – Coin, Menge und Topf wählen, Steuer sehen, vormerken.
 5. **Zu klären** – fehlende Gegenbuchungen, fehlende Kurse, unbekannter Verbleib. Offene Ein- und Ausgänge lassen sich hier einordnen, fehlende Kurse nachholen.
 6. **Finanzamt** – je Person und Jahr das Ergebnis, die Kennzahlen und der Nachweis.
-7. **Einlesen** – neue Bewegungen aus Dateien oder direkt von Binance.
+7. **Einlesen** – neue Bewegungen aus Dateien oder direkt von Binance, bitcoin.de und Bitpanda.
 8. **Sicherung** – Abholen durch die NAS, Daten einspielen; nur für Administratoren.
 9. **Mein Zugang** und **Zugänge** – Passwort, Passkeys, zweiter Faktor; wer sich anmelden darf.
 
@@ -90,14 +90,17 @@ Hat ein Vorgang eine Transaktionsnummer, führt seine Seite mit einem Klick zur 
 - Die Regel steht in `Blockexplorer`: feste Adressen, und die Nummer muss als Ganzes das Format des Coins haben. Interne Nummern einer Börse ergeben keinen Link.
 - Haben Abgang und Zugang verschiedene Nummern, gibt es zwei Links und einen Hinweis: Bei einer direkten Überweisung wäre es dieselbe.
 - Die Anwendung ruft den Explorer nie selbst ab. Erst wer klickt, zeigt ihm, welche Transaktion ihn interessiert.
-- Adressen und Netz sind nicht gespeichert; dazu gibt es deshalb keine Links.
+- Die Adresse, an die eine Überweisung ging, kommt aus den Dateien und von Binance und hat einen eigenen Link. Passt sie nicht zum Format des Coins, steht sie ohne Link da. Wer eine alte Datei noch einmal einliest, ergänzt nur fehlende Adressen. Das Netz ist nicht gespeichert.
+- Der Assistent bekommt weder Nummern noch Adressen.
 
 ### Das Flussbild
 
-Das Flussbild ist das Herzstück der Oberfläche und bekommt eigene Zeit für Gestaltung. Es hat zwei Einstiege:
+Das Flussbild ist das Herzstück der Oberfläche und bekommt eigene Zeit für Gestaltung. Es hat drei Einstiege:
 
 - **Klick auf einen Bestand**, etwa ETH auf einem Ledger: In wie vielen Käufen kam er zusammen, lief etwas davon vorher über Bitcoin, über welche Wallets kam er her?
 - **Klick auf einen Verkauf:** der Weg genau der verkauften Coins vom ersten Kauf bis zum Verkauf, mit Transfers dazwischen.
+
+- **Klick auf einen anderen Vorgang**, etwa eine Überweisung: Das Bild läuft über ihn hinaus weiter, bis die Coins heute liegen oder verkauft, bezahlt oder verloren wurden (`Weg.DurchVorgang`). Der Vorgang selbst ist hervorgehoben.
 
 Gezeigt wird immer nur der Anteil, der zu diesem Bestand oder Verkauf gehört, nicht der ganze Kauf. Der Rechenkern liefert das fertig (`Weg.ZumBestand`, `Weg.ZumVorgang`): Blöcke, Flüsse dazwischen und die Anfänge mit den eingesetzten Euro. Viele kleine Teilausführungen derselben Order fasst die Oberfläche zu einem Block zusammen, der sich aufklappen lässt.
 
@@ -173,20 +176,32 @@ dotnet run --project src/CryptoTracker.Api --launch-profile datenbank
 - Aktuelle Kurse kommen immer für alle Coins auf einmal, damit niemand erfährt, welche im Bestand sind.
 - **Flussbild:** Jeder Faden sind dieselben Coins vom ersten Kauf bis zum Ziel, so breit wie die eingesetzten Euro und in der Farbe des Coins, in dem sie gerade stecken. Stehen mehr als sechs Kästen übereinander, werden gleichartige je Tag, je Monat und zuletzt ganz zusammengefasst. Wege unter einem halben Prozent sind ausgeblendet und lassen sich einblenden.
 - **Zu klären** nennt nur, woran heute mindestens 5 € hängen. Der Rest steht zugeklappt darunter.
+- **Offene Wege** (`OffeneWege`) sind die Stellen, an denen der Weg von Coins abreißt: Etwas liegt in einem Wallet, von dem es keine Liste gibt, oder es ging mehr weg, als da war. Die Person verbindet mit einem Wallet, sagt, dass es weg ist, oder bestätigt, dass es noch dort liegt. Von selbst geschieht nichts.
 
 ## Einlesen
 
 - **Dateien** erkennt die Anwendung an ihren Spalten: Binance (Handel, Convert, Ein- und Auszahlungen, Kontoauszug), bitcoin.de (Kontoauszug je Coin), Bitpanda, Ledger Live und eine eigene Tabelle. Lässt sich eine Zeile nicht lesen, wird aus der Datei nichts übernommen.
-- **Direkt von Binance** geht es mit einem Schlüssel, der nur lesen darf. Darf er mehr, wird er abgelehnt. Es gibt nur lesende Abfragen; der geheime Teil liegt im Key Vault (am eigenen Rechner mit der Windows-Anmeldung verschlüsselt) und wird weder angezeigt noch mitgesichert. Der Kontostand laut Binance steht in der Vorschau neben dem berechneten Bestand.
+- **Direkt von der Börse** (Binance, bitcoin.de, Bitpanda) geht es mit einem Schlüssel, der nur lesen darf. Darf er mehr, wird er abgelehnt. Es gibt nur lesende Abfragen; der geheime Teil liegt im Key Vault (am eigenen Rechner mit der Windows-Anmeldung verschlüsselt) und wird weder angezeigt noch mitgesichert. Der Kontostand laut Börse steht in der Vorschau neben dem berechneten Bestand.
 - **Vorschau zuerst:** Jede Zeile ist neu, schon da, ausgelassen oder zu prüfen. Gespeichert wird nur, was angehakt ist; Unsicheres ist nicht vorgewählt.
 - **Doppeltes** erkennt der Abgleich am Hash der Überweisung oder an Coin, Menge und Zeit. Jede vorhandene Zeile zählt nur einmal: Zwei gleiche Käufe bleiben zwei. Teilausführungen und ihre Summe gelten als dasselbe.
+- **Selbst eintragen** lässt sich eine einzelne Bewegung, für die es keine Liste gibt, etwa weil die Börse nicht mehr besteht. Sie zählt wie ein eigener Import.
+- **Ein nur genanntes Wallet** auf der anderen Seite einer Überweisung lässt sich ändern, und was als verloren galt, doch noch mit einem eigenen Wallet verbinden. Was durch zwei Listen belegt ist, bleibt.
 - **Zurücknehmen** lässt sich jeder Import als Ganzes. Beides, Einlesen und Zurücknehmen, wird abgelehnt, wenn es ein festgeschriebenes Jahr ändern würde.
 - Zugänge ordnet nur ein eindeutiger Text der Börse von selbst ein (Staking, Airdrop, Zinsen). Alles andere kommt nach „Zu klären“.
 - Nach außen gehen beim Nachholen von Tageskursen nur Coin und Datum.
 
-Offen: P2P-Käufe, Futures, Margin und Handelspaare, die Binance nicht mehr führt, werden nicht geholt. Ein Umtausch zwischen ETH und BETH über das Staking von Binance fehlt beim direkten Abruf; im Kontoauszug steht er.
+Besonderheiten beim direkten Abruf: bitcoin.de gibt Bewegungen nur für begrenzte Zeit zurück und die von heute meist erst morgen; reicht der Abruf nicht so weit wie gewünscht, sagt es die Vorschau. Bei Bitpanda gibt es nur einen Schlüssel, er gilt höchstens ein Jahr. Aktien und Metalle von Bitpanda werden ausgelassen. Beide Anbindungen sind nach der Beschreibung der Börsen gebaut und noch nicht mit einem echten Konto geprüft.
+
+Offen bei Binance: P2P-Käufe, Futures, Margin und Handelspaare, die Binance nicht mehr führt, werden nicht geholt. Ein Umtausch zwischen ETH und BETH über das Staking von Binance fehlt beim direkten Abruf; im Kontoauszug steht er.
 
 **Was ist schon eingelesen?** Beim Speichern lässt sich angeben, dass aus einem Zeitraum damit alles da ist. Die Seite zeigt je Wallet alle Monate seit dem ersten Eintrag: vollständig laut Angabe, Einträge ohne Angabe oder gar nichts. Vollständig ist ein Zeitraum nur, wenn es jemand angegeben hat; aus den Einträgen allein lässt sich das nicht erkennen. Angaben sind wieder entfernbar. Ein Wallet ohne Export (zum Beispiel ein Ledger) lässt sich ausnehmen.
+
+**Geprüfter Stand.** Je Wallet lässt sich festhalten, was an einem Tag wirklich da war (`Standdienst`, gespeichert im Importbuch und damit in der Sicherung). Verglichen wird mit dem Bestand, den die Anwendung für diesen Tag rechnet; ein Stand vom selben Tag gilt bis zu dem Moment, in dem er eingetragen wurde. Am Bestand ändert ein geprüfter Stand nichts.
+
+- Eingetragen wird von Hand oder aus Bildschirmfotos. Bilder liest das Sprachmodell des Assistenten aus (`Bildleser`); das Ergebnis füllt nur die Felder, gespeichert wird erst nach dem Kontrollieren. Die Bilder werden weder gespeichert noch protokolliert.
+- Bei einer Börse mit direktem Abruf hält jeder Abruf den Kontostand fest, auch wenn es keine neuen Zeilen gibt. Ein zweiter Abruf am selben Tag ersetzt den ersten.
+- Coins ohne Angabe gelten als nicht nachgesehen, nicht als Abweichung. Nur bei einem direkt abgerufenen Stand heißt fehlend null.
+- Anzeigen schneiden hintere Stellen ab. Das gilt als gleich, solange der Rest unter einem Hunderttausendstel der Menge liegt.
 
 ## Assistent
 

@@ -18,7 +18,7 @@ export function Rahmen() {
   const klaerung = useQuery(klaerungAbfrage).data
   const sicherung = useQuery({ ...sicherungAbfrage, enabled: verwaltet }).data
   const letzte = sicherung?.laeufe.find((l) => l.lesbar)
-  const offen = klaerung ? klaerung.offen.length + klaerung.notizen.length : 0
+  const offen = klaerung ? klaerung.offen.length + klaerung.offeneWege.length + klaerung.notizen.length : 0
 
   return (
     <div className="flex min-h-dvh flex-col">

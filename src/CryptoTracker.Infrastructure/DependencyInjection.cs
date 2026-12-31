@@ -31,7 +31,7 @@ public static class DependencyInjection
         services.AddSingleton<IDateispeicher, Datenbankspeicher>();
         services.AddDatenablage(s => new Datenablage(s.GetRequiredService<IDateispeicher>()));
         if (configuration["KeyVault:Endpoint"] is { Length: > 0 } tresor)
-            services.AddSingleton<IBinancezugaenge>(_ => new KeyVaultZugaenge(new SecretClient(new Uri(tresor), new DefaultAzureCredential())));
+            services.AddSingleton<IBoersenzugaenge>(_ => new KeyVaultZugaenge(new SecretClient(new Uri(tresor), new DefaultAzureCredential())));
 
         var email = configuration.GetSection(EmailOptions.SectionName);
         services.Configure<EmailOptions>(email);
@@ -64,7 +64,7 @@ public static class DependencyInjection
         services.AddSingleton<ISicherungsquelle>(beispiel);
         services.AddSingleton<IImportablage>(beispiel);
         services.AddSingleton<ITageskurse>(beispiel);
-        services.AddSingleton<IBinancezugaenge>(beispiel);
+        services.AddSingleton<IBoersenzugaenge>(beispiel);
         services.AddSingleton<IAssistentablage>(beispiel);
         services.AddSingleton<IAssistentmodell, Beispielmodell>();
         return services.AddSingleton<Func<HttpMessageHandler>>(() => new Beispielboerse());
@@ -82,7 +82,7 @@ public static class DependencyInjection
             new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan },
             new DefaultAzureCredential(), s.GetRequiredService<IConfiguration>().GetSection(FoundryOptions.SectionName).Get<FoundryOptions>() ?? new FoundryOptions(),
             s.GetRequiredService<ILogger<FoundryModell>>()));
-        return services.AddSingleton<IBinancezugaenge>(s => s.GetRequiredService<Datenablage>());
+        return services.AddSingleton<IBoersenzugaenge>(s => s.GetRequiredService<Datenablage>());
     }
 
     private static IServiceCollection AddEchteKurse(this IServiceCollection services)
