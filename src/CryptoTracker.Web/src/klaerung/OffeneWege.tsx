@@ -43,7 +43,7 @@ function Weg({ weg: w }: { weg: OffenerWeg }) {
         </p>
         <p className="text-[0.9375rem] text-ink-muted">
           {rest
-            ? <>Seit {datum(w.tag)} hat sich hier nichts mehr bewegt, und von diesem Wallet gibt es keine Liste. <Link to="/herkunft" search={{ wallet: w.wallet, symbol: w.symbol, topf: undefined }}>Weg ansehen</Link></>
+            ? <>Seit {datum(w.tag)} hat sich hier nichts mehr bewegt, und von diesem Wallet gibt es keine Liste. <Link to="/herkunft" search={{ wallet: w.wallet, symbol: w.symbol, topf: undefined }}>Weg ansehen</Link> · <Link to="/wallet" search={{ wallet: w.wallet, symbol: w.symbol }}>Hinein und heraus</Link></>
             : <>Am {datum(w.tag)} ging hier mehr weg, als da war. <Link to="/vorgaenge/$id" params={{ id: w.vorgangId ?? '' }}>Vorgang ansehen</Link></>}
         </p>
       </div>

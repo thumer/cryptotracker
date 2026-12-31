@@ -61,13 +61,28 @@ public sealed record Weg(
     /// </summary>
     public static Weg DurchVorgang(Ergebnis ergebnis, string vorgangId)
     {
+        var bewegungen = ergebnis.Bewegungen.Where(b => b.VorgangId == vorgangId).ToList();
+        return BisHeute(ergebnis, Entstanden(bewegungen).Select(b => b.NachPostenId!), bewegungen.Where(b => b.NachPostenId is null).Select(Abgegangen));
+    }
+
+    /// <summary>
+    /// Der ganze Weg aller Coins, die je in diesem Wallet lagen, vom ersten Kauf bis heute. Coins, die mehrmals hier waren,
+    /// ergeben trotzdem nur einen Faden.
+    /// </summary>
+    public static Weg DurchWallet(Ergebnis ergebnis, string wallet, string symbol)
+        => BisHeute(ergebnis, ergebnis.Entstanden.Values.Where(p => p.Wallet == wallet && p.Symbol == symbol).Select(p => p.Id), []);
+
+    private static Weg BisHeute(Ergebnis ergebnis, IEnumerable<string> ab, IEnumerable<(string PostenId, decimal Menge, WegEnde? Ende)> schonAmEnde)
+    {
         var weiter = ergebnis.Bewegungen.Where(b => b.VonPostenId is not null).ToLookup(b => b.VonPostenId!);
         var bestand = ergebnis.Bestand.ToLookup(p => p.Id);
-        var bewegungen = ergebnis.Bewegungen.Where(b => b.VorgangId == vorgangId).ToList();
-        var ziele = bewegungen.Where(b => b.NachPostenId is null).Select(Abgegangen).ToList();
-        var offen = new Queue<string>(Entstanden(bewegungen).Select(b => b.NachPostenId!));
+        var ziele = schonAmEnde.ToList();
+        var offen = new Queue<string>(ab);
+        var gesehen = new HashSet<string>();
         while (offen.TryDequeue(out var id))
         {
+            if (!gesehen.Add(id))
+                continue;
             ziele.AddRange(bestand[id].Select(p => (p.Id, p.Menge * p.Schwundfaktor, (WegEnde?)null)));
             foreach (var b in weiter[id])
                 if (b.NachPostenId is { } nach)

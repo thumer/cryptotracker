@@ -72,6 +72,7 @@ function Einzeln({ wallet: w, mitBildern }: { wallet: Walletstaende; mitBildern:
           <div className="flex flex-wrap gap-3">
             <Knopf art="haupt" onClick={() => setNeu(true)}>Stand eintragen</Knopf>
             {w.boerse ? <Link to="/importieren" search={{ wallet: w.wallet }} className={knopfAussehen()}>Von {w.boerse} holen</Link> : null}
+            <Link to="/wallet" search={{ wallet: w.wallet }} className={knopfAussehen()}>Hinein und heraus</Link>
           </div>
           {letzter ? <Stand key={letzter.id} stand={letzter} wallet={w} /> : <Hinweis>Hier wurde noch nie nachgesehen. Sieh in der App der Börse oder am Gerät nach und trag ein, was dort steht.</Hinweis>}
           {fruehere.length > 0 ? (

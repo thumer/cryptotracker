@@ -3,13 +3,13 @@ import { getRouteApi, Link, useCanGoBack, useRouter } from '@tanstack/react-rout
 import { ArrowLeft } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { herkunftBestandAbfrage, herkunftVorgangAbfrage } from '../api/abfragen.ts'
-import type { Behandlung, Ergebnisteil, Herkunft } from '../api/typen.ts'
+import type { Behandlung, Ergebnisteil, Flussbild as Bild, Herkunft } from '../api/typen.ts'
 import { Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter, Zahl } from '../ui/Bausteine.tsx'
 import { datum, euro, menge } from '../ui/format.ts'
 import { artText, ohneWahlText, steuerText, zweckText } from '../vorgaenge/texte.ts'
 import { MengenText } from '../vorgaenge/VorgaengeSeite.tsx'
 import { Blockchain } from './Blockchain.tsx'
-import { Flussbild } from './Flussbild.tsx'
+import { Flussbild, type Hier } from './Flussbild.tsx'
 import { Gegenwallet } from './Gegenwallet.tsx'
 import { Schritte } from './Schritte.tsx'
 
@@ -27,7 +27,7 @@ export function BestandHerkunftSeite() {
       herkunft={abfrage.data} zurueck="Bestand"
       knopf={platz ? <Link to="/planen" search={{ wallet: platz.wallet, symbol }} className={knopfAussehen()}>Verkauf planen</Link> : null}
       titel={<span className="tabular-nums">{menge(wieViel)} {symbol}</span>}
-      unter={<>{person}: {platz?.walletname} {platz ? <TopfMarke topf={platz.topf} /> : null}</>}
+      unter={<>{person}: {platz ? <><Link to="/wallet" search={{ wallet: platz.wallet, symbol }}>{platz.walletname}</Link> <TopfMarke topf={platz.topf} /></> : null}</>}
       zahlen={
         <>
           <Zahl titel="Wert heute" wert={platz?.wert == null ? 'kein Kurs' : euro(platz.wert)} />
@@ -100,21 +100,40 @@ export function VorgangSeite() {
   )
 }
 
-function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, vorher, dazu }: { herkunft: Herkunft; zurueck: string; knopf: ReactNode; titel: ReactNode; unter: ReactNode; zahlen: ReactNode; vorher?: ReactNode; dazu?: ReactNode }) {
+export function Zurueck({ sonst }: { sonst: 'Bestand' | 'Vorgänge' }) {
   const router = useRouter()
   const kannZurueck = useCanGoBack()
+  return (
+    <button
+      type="button" onClick={() => (kannZurueck ? router.history.back() : void router.navigate({ to: sonst === 'Bestand' ? '/' : '/vorgaenge' }))}
+      className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:text-ink"
+    >
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      {kannZurueck ? 'Zurück' : sonst}
+    </button>
+  )
+}
+
+/** Derselbe Weg wahlweise als Bild oder zum Lesen. */
+export function Wegansicht({ bild, angaben, hier }: { bild: Bild; angaben: Herkunft['angaben']; hier?: Hier | undefined }) {
   // Am Handy ist die Liste leichter zu lesen als ein breites Bild.
   const [ansicht, setAnsicht] = useState<'bild' | 'schritte'>(() => (window.matchMedia('(min-width: 48rem)').matches ? 'bild' : 'schritte'))
+  const vorgang = hier && 'vorgang' in hier ? hier.vorgang : undefined
+  // Ein langer Weg darf über den Seitenrand hinaus, damit man ihn möglichst auf einen Blick sieht.
+  const breit = Math.max(...bild.stationen.map((s) => s.spalte)) >= 6
+  return (
+    <section aria-label="Weg der Coins" className="grid grid-cols-1 gap-3">
+      <Umschalter titel="Darstellung" wert={ansicht} onWahl={setAnsicht} wahl={[{ wert: 'bild', text: 'Bild' }, { wert: 'schritte', text: 'Schritt für Schritt' }]} />
+      <Karte className={ansicht === 'bild' && breit ? 'lg:mx-[calc(50%-50vw+2rem)]' : undefined}>{ansicht === 'bild' ? <Flussbild key={JSON.stringify(hier)} bild={bild} angaben={angaben} hier={hier} /> : <Schritte bild={bild} angaben={angaben} hier={vorgang} />}</Karte>
+    </section>
+  )
+}
+
+function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, vorher, dazu }: { herkunft: Herkunft; zurueck: 'Bestand' | 'Vorgänge'; knopf: ReactNode; titel: ReactNode; unter: ReactNode; zahlen: ReactNode; vorher?: ReactNode; dazu?: ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-6">
       <div>
-        <button
-          type="button" onClick={() => (kannZurueck ? router.history.back() : void router.navigate({ to: zurueck === 'Bestand' ? '/' : '/vorgaenge' }))}
-          className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-ink-muted hover:text-ink"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          {kannZurueck ? 'Zurück' : zurueck}
-        </button>
+        <Zurueck sonst={zurueck} />
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1>{titel}</h1>
@@ -126,12 +145,7 @@ function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, vorher, dazu }
       <dl className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap">{zahlen}</dl>
       <p className="max-w-3xl text-lg">{herkunft.saetze.join(' ')}</p>
       {vorher}
-      {herkunft.bild.faeden.length > 0 ? (
-        <section aria-label="Weg der Coins" className="grid grid-cols-1 gap-3">
-          <Umschalter titel="Darstellung" wert={ansicht} onWahl={setAnsicht} wahl={[{ wert: 'bild', text: 'Bild' }, { wert: 'schritte', text: 'Schritt für Schritt' }]} />
-          <Karte>{ansicht === 'bild' ? <Flussbild key={herkunft.vorgang?.id} bild={herkunft.bild} angaben={herkunft.angaben} hier={herkunft.vorgang?.id} /> : <Schritte bild={herkunft.bild} angaben={herkunft.angaben} hier={herkunft.vorgang?.id} />}</Karte>
-        </section>
-      ) : null}
+      {herkunft.bild.faeden.length > 0 ? <Wegansicht bild={herkunft.bild} angaben={herkunft.angaben} hier={herkunft.vorgang ? { vorgang: herkunft.vorgang.id } : undefined} /> : null}
       {dazu}
       {herkunft.vorgang?.notiz && !steuerText[herkunft.vorgang.art] ? <p className="text-sm break-words text-ink-muted">Text aus dem Import: {herkunft.vorgang.notiz}</p> : null}
     </div>

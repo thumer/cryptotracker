@@ -27,7 +27,7 @@ export function Angaben({ angabe }: { angabe: Buchungsangabe | undefined }) {
   if (!angabe) return null
   return (
     <span className="grid text-sm">
-      {angabe.notiz ? <span className="break-words text-ink-muted">„{angabe.notiz}“</span> : null}
+      {angabe.notiz ? <span className="wrap-anywhere text-ink-muted">„{angabe.notiz}“</span> : null}
       {angabe.links.map((l) => (
         <Aussen key={l.adresse} adresse={l.adresse} className="inline-flex min-h-8 w-fit items-center gap-1">Überweisung{l.seite ? ` (${l.seite})` : ''} auf {l.explorer}</Aussen>
       ))}

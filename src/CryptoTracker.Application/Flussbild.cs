@@ -9,7 +9,7 @@ public enum StationArt { Kauf, Zugang, Unbelegt, Tausch, Transfer, Uebergabe, He
 /// <param name="Bis">Gleich <paramref name="Von"/>, wenn nichts zusammengefasst ist.</param>
 /// <param name="Topf"><c>null</c>, wenn beide Töpfe durch diese Station laufen.</param>
 public sealed record Station(
-    string Id, int Spalte, StationArt Art, DateOnly Von, DateOnly Bis, string Walletname, string Person, string Symbol,
+    string Id, int Spalte, StationArt Art, DateOnly Von, DateOnly Bis, string Wallet, string Walletname, string Person, string Symbol,
     decimal Menge, decimal Einstand, Topf? Topf, IReadOnlyList<string> Vorgaenge);
 
 public sealed record Fadenschritt(
@@ -63,7 +63,7 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
                     stationVon[k.Block.PostenId] = id;
                 var erster = gruppe[0];
                 stationen.Add(new Station(
-                    id, spalte.Key, erster.Art, gruppe.Min(k => k.Tag), gruppe.Max(k => k.Tag), erster.Walletname, erster.Person, erster.Block.Symbol,
+                    id, spalte.Key, erster.Art, gruppe.Min(k => k.Tag), gruppe.Max(k => k.Tag), erster.Block.Wallet, erster.Walletname, erster.Person, erster.Block.Symbol,
                     gruppe.Sum(k => k.Block.Menge), Steuerregeln.AufCent(gruppe.Sum(k => k.Block.Einstand)), Einheitlich(gruppe.Select(k => k.Block.Topf)),
                     gruppe.OrderBy(k => k.Block.Zeit).Select(k => k.Block.VorgangId).Distinct().ToList()));
             }
@@ -90,7 +90,7 @@ public sealed record Flussbild(IReadOnlyList<Station> Stationen, IReadOnlyList<F
                         Von = ende.Tag < z.Von ? ende.Tag : z.Von, Bis = ende.Tag > z.Bis ? ende.Tag : z.Bis,
                         Vorgaenge = ende.VorgangId is { } w && !z.Vorgaenge.Contains(w) ? [.. z.Vorgaenge, w] : z.Vorgaenge
                     }
-                    : new Station(ende.StationId, letzte + 1, ende.Art, ende.Tag, ende.Tag, ende.Walletname, ende.Person, ende.Symbol, menge,
+                    : new Station(ende.StationId, letzte + 1, ende.Art, ende.Tag, ende.Tag, ziel.Block.Wallet, ende.Walletname, ende.Person, ende.Symbol, menge,
                         faden.Einstand, ziel.Block.Topf, ende.VorgangId is { } v ? [v] : []);
             }
             return new Faden(Steuerregeln.AufCent(faden.Einstand), ziel.Block.Topf, ziel.Block.Angeschafft, schritte);

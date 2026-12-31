@@ -58,6 +58,7 @@ export interface Station {
   art: StationArt
   von: string
   bis: string
+  wallet: string
   walletname: string
   person: string
   symbol: string
@@ -172,6 +173,54 @@ export interface Herkunft {
   teile: Ergebnisteil[]
   /** Je Vorgang im Bild; fehlt, wo es nichts zum Nachsehen gibt. */
   angaben: Partial<Record<string, Buchungsangabe>>
+}
+
+export interface Walletinhalt {
+  wallet: string
+  walletname: string
+  person: string
+  /** Alles, was je darin lag; zuerst, worin die meisten Euro steckten. */
+  coins: string[]
+  leer: boolean
+}
+
+/** Gleichartige Buchungen in ein Wallet oder aus ihm. `wallet` ist das eigene Wallet auf der anderen Seite, `symbol` der andere Coin bei einem Tausch. */
+export interface Walletzeile {
+  art: Vorgangsart
+  wallet: string | null
+  walletname: string | null
+  person: string | null
+  symbol: string | null
+  menge: number
+  euro: number | null
+  buchungen: { vorgangId: string; tag: string; menge: number }[]
+}
+
+/** Womit der Weg der Coins begann oder endete; ohne `art` sind sie heute noch da. */
+export interface Geldzeile {
+  art: Vorgangsart | null
+  walletname: string
+  person: string
+  symbol: string
+  menge: number
+  euro: number | null
+  von: string
+  bis: string
+}
+
+export interface Walletansicht {
+  wallet: string
+  walletname: string
+  person: string
+  symbol: string
+  hinein: Walletzeile[]
+  heraus: Walletzeile[]
+  heute: number
+  saetze: string[]
+  bild: Flussbild
+  anfaenge: Geldzeile[]
+  enden: Geldzeile[]
+  angaben: Herkunft['angaben']
 }
 
 export type KlaerungArt =

@@ -95,12 +95,12 @@ Hat ein Vorgang eine Transaktionsnummer, führt seine Seite mit einem Klick zur 
 
 ### Das Flussbild
 
-Das Flussbild ist das Herzstück der Oberfläche und bekommt eigene Zeit für Gestaltung. Es hat drei Einstiege:
+Das Flussbild ist das Herzstück der Oberfläche und bekommt eigene Zeit für Gestaltung. Es hat vier Einstiege:
 
 - **Klick auf einen Bestand**, etwa ETH auf einem Ledger: In wie vielen Käufen kam er zusammen, lief etwas davon vorher über Bitcoin, über welche Wallets kam er her?
 - **Klick auf einen Verkauf:** der Weg genau der verkauften Coins vom ersten Kauf bis zum Verkauf, mit Transfers dazwischen.
-
 - **Klick auf einen anderen Vorgang**, etwa eine Überweisung: Das Bild läuft über ihn hinaus weiter, bis die Coins heute liegen oder verkauft, bezahlt oder verloren wurden (`Weg.DurchVorgang`). Der Vorgang selbst ist hervorgehoben.
+- **Hinein und heraus** bei einer Börse oder einem Wallet, auch wenn dort heute nichts mehr liegt: der ganze Weg aller Coins, die je dort waren (`Weg.DurchWallet`). Coins, die nach einem Umweg ein zweites Mal kamen, ergeben trotzdem nur einen Faden. Darüber steht, was hineinging und was herauskam (`Walletauskunft`); beide Seiten gehen immer auf. Darunter stehen Käufe und Verkäufe genau dieser Coins in Euro, auch wenn sie woanders stattfanden.
 
 Gezeigt wird immer nur der Anteil, der zu diesem Bestand oder Verkauf gehört, nicht der ganze Kauf. Der Rechenkern liefert das fertig (`Weg.ZumBestand`, `Weg.ZumVorgang`): Blöcke, Flüsse dazwischen und die Anfänge mit den eingesetzten Euro. Viele kleine Teilausführungen derselben Order fasst die Oberfläche zu einem Block zusammen, der sich aufklappen lässt.
 
