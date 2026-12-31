@@ -21,6 +21,7 @@ const text = (wert: unknown) => (typeof wert === 'string' && wert !== '' ? wert 
 
 export interface Vorgangssuche {
   waehlbar?: true
+  blockchain?: true
   person?: string
   art?: Filterart
   coin?: string
@@ -32,7 +33,7 @@ const wurzel = createRootRoute({ component: Rahmen, notFoundComponent: () => <p 
 const bestand = createRoute({
   getParentRoute: () => wurzel,
   path: '/',
-  validateSearch: (suche: Record<string, unknown>): { person?: string } => ({ person: text(suche['person']) }),
+  validateSearch: (suche: Record<string, unknown>): { person?: string; nach?: 'wallet' } => ({ person: text(suche['person']), nach: suche['nach'] === 'wallet' ? 'wallet' : undefined }),
   component: BestandSeite,
 })
 
@@ -56,6 +57,7 @@ const vorgaenge = createRoute({
     coin: text(suche['coin']),
     jahr: text(suche['jahr']),
     waehlbar: suche['waehlbar'] === true || undefined,
+    blockchain: suche['blockchain'] === true || undefined,
   }),
   component: VorgaengeSeite,
 })

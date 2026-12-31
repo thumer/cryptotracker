@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using CryptoTracker.Application;
 using CryptoTracker.Application.Assistent;
 using CryptoTracker.Application.Import;
@@ -137,17 +139,23 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
             => handel.Add(new Handelszeile(++id, zeit, wallet, von, vonMenge, 0m, nach, nachMenge, 0m));
         void Bewegung(DateTimeOffset zeit, string wallet, bool eingang, string symbol, decimal menge, decimal gebuehr = 0m, string? hash = null, string? kommentar = null)
             => transaktionen.Add(new Transaktionszeile(++id, zeit, wallet, eingang, symbol, menge, gebuehr, hash, null, kommentar));
-        void Transfer(DateTimeOffset zeit, string von, string nach, string symbol, decimal menge, decimal gebuehr)
+        // Erfunden, aber im richtigen Format, damit es einen Link gibt; der Explorer kennt sie nicht.
+        string Nummer(string symbol, string zusatz = "")
         {
-            var hash = $"beispiel-{id}";
-            Bewegung(zeit, von, false, symbol, menge, gebuehr, hash);
-            Bewegung(zeit.AddMinutes(20), nach, true, symbol, menge - gebuehr, 0m, hash);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"beispiel-{id}{zusatz}")));
+            return symbol switch { "BTC" => hash, "ETH" => "0x" + hash, _ => $"beispiel-{id}" };
+        }
+        void Transfer(DateTimeOffset zeit, string von, string nach, string symbol, decimal menge, decimal gebuehr, string? abgang = null, string? zugang = null)
+        {
+            var hash = Nummer(symbol);
+            Bewegung(zeit, von, false, symbol, menge, gebuehr, abgang ?? hash);
+            Bewegung(zeit.AddMinutes(20), nach, true, symbol, menge - gebuehr, 0m, zugang ?? hash);
         }
 
         // Altbestand: Bitcoin gekauft, ein Teil über die Börse in Ethereum und Cardano getauscht.
         Handel(Am(2017, 6, 12), MarktAnna, "EUR", 900m, "BTC", 0.4m);
         Handel(Am(2018, 9, 3), MarktAnna, "EUR", 1200m, "BTC", 0.2m);
-        Transfer(Am(2018, 10, 1), MarktAnna, BoerseAnna, "BTC", 0.5m, 0.0005m);
+        Transfer(Am(2018, 10, 1), MarktAnna, BoerseAnna, "BTC", 0.5m, 0.0005m, "Auszahlung beispiel-1", "Internal transfer beispiel-1");
         Handel(Am(2018, 10, 2), BoerseAnna, "BTC", 0.2m, "ETH", 5m);
         Handel(Am(2019, 2, 14), BoerseAnna, "BTC", 0.02m, "ADA", 1800m);
         Handel(Am(2020, 5, 20), MarktAnna, "EUR", 400m, "ETH", 2m);
@@ -157,7 +165,7 @@ public sealed class Beispieldaten : IGrundlagenquelle, IKursquelle, INachweisabl
         // Neubestand: zwei Käufe, ein Teil weitergetauscht, ein Verkauf und eine Zahlung.
         Handel(Am(2022, 11, 28), MarktAnna, "EUR", 1500m, "ETH", 1.25m);
         Handel(Am(2023, 3, 8), MarktAnna, "EUR", 2100m, "ETH", 1.4m);
-        Transfer(Am(2023, 3, 9), MarktAnna, BoerseAnna, "ETH", 2.65m, 0.002m);
+        Transfer(Am(2023, 3, 9), MarktAnna, BoerseAnna, "ETH", 2.65m, 0.002m, zugang: Nummer("ETH", "-zugang"));
         Handel(Am(2023, 9, 14), BoerseAnna, "ETH", 1m, "SOL", 85m);
         Handel(Am(2024, 3, 11), BoerseAnna, "SOL", 30m, "USDC", 4400m);
         Handel(Am(2024, 11, 22), BoerseAnna, "SOL", 20m, "EUR", 4600m);

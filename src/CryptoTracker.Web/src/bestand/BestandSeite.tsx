@@ -1,20 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ChevronRight, Download, MessagesSquare } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { bestandAbfrage } from '../api/abfragen.ts'
 import type { Coin, Personenbestand, Platz, Topfsumme } from '../api/typen.ts'
 import { CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
 import { coinFarbe } from '../ui/coins.ts'
+import { cx } from '../ui/cx.ts'
 import { anzahl, datumUhrzeit, euro, menge } from '../ui/format.ts'
+import { kleinBis, nachWallet, type Walletbestand, type Walletplatz } from './gruppen.ts'
 
 const route = getRouteApi('/')
 
-/** Darunter ist ein Coin kein Bestand, sondern ein Rest; er steht zugeklappt am Ende. */
-const kleinBis = 5
-
 export function BestandSeite() {
   const abfrage = useQuery(bestandAbfrage)
-  const { person } = route.useSearch()
+  const { person, nach } = route.useSearch()
   const navigate = route.useNavigate()
 
   if (abfrage.isPending) return <Laedt />
@@ -40,12 +40,18 @@ export function BestandSeite() {
             titel="Person"
             wert={gewaehlt.person}
             wahl={personen.map((p) => ({ wert: p.person, text: p.person }))}
-            onWahl={(wert) => void navigate({ search: { person: wert }, replace: true })}
+            onWahl={(wert) => void navigate({ search: { person: wert, nach }, replace: true })}
           />
         ) : null}
       </div>
       <Uebersicht bestand={gewaehlt} kursstand={kursstand} />
-      <Coins coins={gewaehlt.coins} />
+      <Umschalter
+        titel="Gruppieren"
+        wert={nach ?? 'coin'}
+        wahl={[{ wert: 'coin', text: 'Nach Coin' }, { wert: 'wallet', text: 'Nach Börse/Wallet' }]}
+        onWahl={(wert) => void navigate({ search: { person, nach: wert === 'wallet' ? wert : undefined }, replace: true, resetScroll: false })}
+      />
+      {nach === 'wallet' ? <Wallets wallets={nachWallet(gewaehlt.coins)} /> : <Coins coins={gewaehlt.coins} />}
     </div>
   )
 }
@@ -110,19 +116,72 @@ function Coins({ coins }: { coins: Coin[] }) {
         ))}
       </div>
       {klein.length > 0 ? (
-        <details className="group" open={gross.length === 0}>
-          <summary className="flex min-h-11 w-fit items-center gap-1.5 rounded-control font-medium text-ink-muted hover:text-ink">
-            <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
-            {anzahl(klein.length, 'kleiner Rest', 'kleine Reste')} unter {kleinBis} € oder ohne Kurs
-          </summary>
+        <Reste titel={`${anzahl(klein.length, 'kleiner Rest', 'kleine Reste')} unter ${kleinBis} € oder ohne Kurs`} offen={gross.length === 0}>
           <div className="mt-2 grid gap-4">
             {klein.map((coin) => (
               <CoinKarte key={coin.symbol} coin={coin} />
             ))}
           </div>
-        </details>
+        </Reste>
       ) : null}
     </>
+  )
+}
+
+function Reste({ titel, offen, className, children }: { titel: string; offen?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <details className="group" open={offen}>
+      <summary className={cx('flex min-h-11 w-fit items-center gap-1.5 rounded-control font-medium text-ink-muted hover:text-ink', className)}>
+        <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open:rotate-90" />
+        {titel}
+      </summary>
+      {children}
+    </details>
+  )
+}
+
+function Wallets({ wallets }: { wallets: Walletbestand[] }) {
+  const gross = wallets.filter((w) => w.plaetze.length > 0)
+  const klein = wallets.filter((w) => w.plaetze.length === 0)
+  return (
+    <>
+      <div className="grid gap-4">{gross.map((w) => <WalletKarte key={w.wallet} wallet={w} />)}</div>
+      {klein.length > 0 ? (
+        <Reste titel={`${anzahl(klein.length, 'Wallet', 'Wallets')} nur mit kleinen Resten unter ${kleinBis} € oder ohne Kurs`} offen={gross.length === 0}>
+          <div className="mt-2 grid gap-4">{klein.map((w) => <WalletKarte key={w.wallet} wallet={w} />)}</div>
+        </Reste>
+      ) : null}
+    </>
+  )
+}
+
+function WalletKarte({ wallet: w }: { wallet: Walletbestand }) {
+  const zeilen = (plaetze: Walletplatz[]) => (
+    <ul>
+      {plaetze.map(({ symbol, platz }) => (
+        <PlatzZeile key={`${symbol}|${platz.topf}`} symbol={symbol} platz={platz} anteil={w.wert ? (platz.wert ?? 0) / w.wert : 0} mitCoin />
+      ))}
+    </ul>
+  )
+  return (
+    <Karte className="overflow-hidden">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line px-4 py-3 sm:px-5">
+        <h2 className="flex flex-wrap items-baseline gap-x-2.5">
+          {w.walletname}
+          <span className="text-base font-normal text-ink-muted">{anzahl(w.coins, 'Coin', 'Coins')}</span>
+        </h2>
+        <p className="text-xl font-semibold tabular-nums">{w.wert === null ? <span className="text-base font-normal text-ink-muted">kein Kurs</span> : euro(w.wert)}</p>
+        {w.wert !== null && w.ohneKurs.length > 0 ? <p className="w-full text-sm text-ink-muted">Ohne Kurs und nicht im Wert: {w.ohneKurs.join(', ')}</p> : null}
+      </div>
+      {w.plaetze.length === 0 ? zeilen(w.reste) : zeilen(w.plaetze)}
+      {w.plaetze.length > 0 && w.reste.length > 0 ? (
+        <div className="border-t border-line">
+          <Reste className="px-4 sm:px-5" titel={anzahl(new Set(w.reste.map((r) => r.symbol)).size, 'kleiner Rest', 'kleine Reste')}>
+            <div className="border-t border-line">{zeilen(w.reste)}</div>
+          </Reste>
+        </div>
+      ) : null}
+    </Karte>
   )
 }
 
@@ -138,7 +197,7 @@ function CoinKarte({ coin }: { coin: Coin }) {
       </div>
       <ul>
         {coin.plaetze.map((platz) => (
-          <PlatzZeile key={`${platz.wallet}|${platz.topf}`} symbol={coin.symbol} platz={platz} groesster={coin.menge} />
+          <PlatzZeile key={`${platz.wallet}|${platz.topf}`} symbol={coin.symbol} platz={platz} anteil={platz.menge / coin.menge} />
         ))}
       </ul>
     </Karte>
@@ -146,7 +205,7 @@ function CoinKarte({ coin }: { coin: Coin }) {
 }
 
 /** Ein Klick zeigt, woher genau diese Coins stammen. */
-function PlatzZeile({ symbol, platz, groesster }: { symbol: string; platz: Platz; groesster: number }) {
+function PlatzZeile({ symbol, platz, anteil, mitCoin }: { symbol: string; platz: Platz; anteil: number; mitCoin?: boolean }) {
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
@@ -157,11 +216,11 @@ function PlatzZeile({ symbol, platz, groesster }: { symbol: string; platz: Platz
       >
         <span className="grid min-w-0 gap-1">
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-medium">{platz.walletname}</span>
+            {mitCoin ? <CoinName symbol={symbol} className="font-medium" /> : <span className="font-medium">{platz.walletname}</span>}
             <TopfMarke topf={platz.topf} />
           </span>
           <span aria-hidden="true" className="h-1.5 w-full max-w-60 overflow-hidden rounded-full bg-sunken">
-            <span className="block h-full rounded-full" style={{ width: `${Math.max(1, (platz.menge / groesster) * 100)}%`, background: coinFarbe(symbol) }} />
+            <span className="block h-full rounded-full" style={{ width: `${Math.max(1, anteil * 100)}%`, background: coinFarbe(symbol) }} />
           </span>
         </span>
         <span className="text-right max-sm:col-start-2">

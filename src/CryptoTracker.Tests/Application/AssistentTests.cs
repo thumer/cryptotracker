@@ -122,14 +122,32 @@ public sealed class AssistentTests
     [Fact]
     public async Task Werkzeuge_GebenNieTransaktionsnummernAdressenOderNotizenHeraus()
     {
+        var nummern = _daten.Zeilen().Transaktionen.Select(t => t.TransactionId).OfType<string>().Distinct().ToList();
+        var zeilen = Vorgangsliste.Erstelle(_daten.Lade());
+        zeilen.Should().Contain(z => z.Links.Count > 0);
+        void Sauber(string ergebnis)
+        {
+            foreach (var nummer in nummern)
+                ergebnis.Should().NotContainEquivalentOf(nummer);
+            ergebnis.Should().NotContain("https://").And.NotContain("beispiel-").And.NotContain("Hosting").And.NotContain("ohne Beleg");
+            foreach (var link in zeilen.SelectMany(z => z.Links))
+                ergebnis.Should().NotContain(link.Explorer);
+        }
+
         foreach (var w in Werkzeuge().Alle())
         {
             JsonDocument.Parse(w.Angebot.Schema).RootElement.GetProperty("type").GetString().Should().Be("object");
-            (await Ruf(w.Angebot.Name, """{"person":"Anna","jahr":2025,"id":"X20"}""")).Should().NotContain("beispiel-").And.NotContain("Zahlung Hosting").And.NotContain("Eingang ohne Beleg");
+            Sauber(await Ruf(w.Angebot.Name, """{"person":"Anna","jahr":2025,"id":"X20"}"""));
+            Sauber(await Ruf(w.Angebot.Name));
         }
         foreach (var notiz in Klaerung.Erstelle(_daten.Lade(), await _daten.LadeAsync(default)).Notizen)
             (await Ruf("zu_klaeren_lesen")).Should().NotContain(notiz.Text);
-        (await Ruf("vorgaenge_suchen")).Should().NotContain("beispiel-").And.NotContain("Hosting").And.NotContain("ohne Beleg");
+        foreach (var z in zeilen)
+        {
+            var ergebnis = await Ruf("vorgang_ansehen", $$"""{"id":"{{z.Id}}"}""");
+            ergebnis.Should().NotContain("fehler");
+            Sauber(ergebnis);
+        }
     }
 
     [Fact]

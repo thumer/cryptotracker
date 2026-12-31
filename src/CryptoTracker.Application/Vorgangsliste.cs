@@ -25,10 +25,13 @@ public enum OhneWahl
 /// <param name="Waehlbar">Es waren mehrere Posten da; welche davon gehen, lässt sich ändern.</param>
 /// <param name="OhneWahl">Warum es bei einem Abgang nichts zu wählen gibt; <c>null</c>, wenn es etwas gibt oder nichts weggeht.</param>
 /// <param name="Festgelegt">Die Person hat die Coins selbst gewählt oder bestätigt.</param>
+/// <param name="Links">Zur Überweisung im Blockexplorer; zwei, wenn Abgang und Zugang verschiedene Nummern haben. Der Assistent bekommt sie nicht.</param>
+/// <param name="NurIntern">Statt einer Nummer aus der Blockchain steht nur eine interne Angabe der Börse da.</param>
 public sealed record Vorgangszeile(
     string Id, DateTimeOffset Zeit, DateOnly Tag, Vorgangsart Art, string Person, string? NachPerson, string Walletname, string? NachWalletname,
     string? VonSymbol, decimal? VonMenge, string? NachSymbol, decimal? NachMenge, decimal? WertEur, Topf? Topf, bool Steuerpflichtig, decimal? Gewinn,
-    string? Notiz, bool Waehlbar, OhneWahl? OhneWahl, bool Festgelegt);
+    string? Notiz, bool Waehlbar, OhneWahl? OhneWahl, bool Festgelegt,
+    IReadOnlyList<Kettenlink> Links, bool NurIntern);
 
 public static class Vorgangsliste
 {
@@ -63,11 +66,11 @@ public static class Vorgangsliste
             toepfe.Count == 1 ? toepfe[0] : null,
             pflichtig.Count > 0,
             pflichtig.Count == 0 || pflichtig.Any(r => r.Gewinn is null) ? null : Steuerregeln.AufCent(pflichtig.Sum(r => r.Gewinn!.Value)),
-            vorgang.Notiz, Zuordnen.Waehlbar(grundlage, vorgang.Id), Zuordnen.WarumOhneWahl(grundlage, vorgang.Id), grundlage.Buch.Gueltig(vorgang.Id) is not null);
+            vorgang.Notiz, Zuordnen.Waehlbar(grundlage, vorgang.Id), Zuordnen.WarumOhneWahl(grundlage, vorgang.Id), grundlage.Buch.Gueltig(vorgang.Id) is not null, [], false);
 
         Vorgangszeile In(string wallet) => zeile with { Person = namen.Person(wallet), Walletname = namen.Name(wallet) };
 
-        return vorgang switch
+        return MitLinks(vorgang, vorgang switch
         {
             Kauf k => In(k.Wallet) with { Art = Vorgangsart.Kauf, NachSymbol = k.Symbol, NachMenge = k.Menge, WertEur = k.KostenEur },
             Verkauf v => In(v.Wallet) with
@@ -108,6 +111,16 @@ public static class Vorgangsliste
                 VonSymbol = a.Symbol, VonMenge = a.Menge
             },
             _ => throw new InvalidOperationException($"Unbekannter Vorgang {vorgang.GetType().Name}")
+        });
+    }
+
+    private static Vorgangszeile MitLinks(Vorgang vorgang, Vorgangszeile zeile)
+    {
+        var links = Blockexplorer.Links(zeile.VonSymbol, vorgang.AbgangNummer, zeile.NachSymbol, vorgang.ZugangNummer);
+        return zeile with
+        {
+            Links = links,
+            NurIntern = links.Count == 0 && (Blockexplorer.Intern(zeile.VonSymbol, vorgang.AbgangNummer) || Blockexplorer.Intern(zeile.NachSymbol, vorgang.ZugangNummer))
         };
     }
 }

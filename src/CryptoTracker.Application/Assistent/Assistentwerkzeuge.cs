@@ -69,7 +69,7 @@ public sealed class Assistentwerkzeuge(IGrundlagenquelle quelle, IKursquelle kur
         return new { gefunden = treffer.Count, vorgaenge = treffer.Take(HoechstensZeilen).Select(Kurz) };
     }
 
-    /// <summary>Ohne die Notiz: Darin kann alles stehen, was die Börse oder die Person dazugeschrieben hat.</summary>
+    /// <summary>Ohne die Notiz: Darin kann alles stehen, was die Börse oder die Person dazugeschrieben hat. Auch ohne die Links, denn sie enthalten die Transaktionsnummer.</summary>
     private static object Kurz(Vorgangszeile z) => new
     {
         z.Id, z.Tag, z.Art, z.Person, wallet = z.Walletname, z.NachPerson, nachWallet = z.NachWalletname, z.VonSymbol, z.VonMenge, z.NachSymbol, z.NachMenge,
