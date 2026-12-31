@@ -225,7 +225,7 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
     public async Task<Importergebnis> TrageEinAsync(Eigeneintrag eintrag, CancellationToken abbruch)
     {
         PruefeWallet(eintrag.Wallet);
-        var coin = eintrag.Coin?.Trim().ToUpperInvariant() ?? "";
+        var coin = Kuerzel.Lies(eintrag.Coin, ablage.Zeilen());
         if (coin.Length is < 2 or > 12 || !coin.All(char.IsAsciiLetterOrDigit) || Buchungsart.IstGeld(coin))
             throw new Importablehnung("Bitte das Kürzel eines Coins angeben, zum Beispiel BTC.");
         if (eintrag.Menge <= 0m || eintrag.Gebuehr < 0m || (eintrag.Eingang && eintrag.Gebuehr > 0m))

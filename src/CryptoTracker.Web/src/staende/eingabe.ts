@@ -9,14 +9,17 @@ export interface Eingabezeile {
   unsicher: boolean
 }
 
+/** Die Daten schreiben einen Coin manchmal anders als die Eingabe; es ist trotzdem derselbe. */
+export const gleicherCoin = (a: string, b: string) => a.toUpperCase() === b.toUpperCase()
+
 /** Alle Coins, die laut Anwendung da sind, dahinter die selbst ergänzten. */
 export const zeilen = (berechnet: readonly Coinmenge[], eingaben: readonly Eingabezeile[]): Eingabezeile[] => [
-  ...berechnet.map((b) => eingaben.find((e) => e.symbol === b.symbol) ?? { symbol: b.symbol, echt: null, unsicher: false }),
-  ...eingaben.filter((e) => berechnet.every((b) => b.symbol !== e.symbol)),
+  ...berechnet.map((b) => ({ echt: null, unsicher: false, ...eingaben.find((e) => gleicherCoin(e.symbol, b.symbol)), symbol: b.symbol })),
+  ...eingaben.filter((e) => berechnet.every((b) => !gleicherCoin(b.symbol, e.symbol))),
 ]
 
 export const gesetzt = (eingaben: readonly Eingabezeile[], neu: Eingabezeile): Eingabezeile[] =>
-  eingaben.some((e) => e.symbol === neu.symbol) ? eingaben.map((e) => (e.symbol === neu.symbol ? neu : e)) : [...eingaben, neu]
+  eingaben.some((e) => gleicherCoin(e.symbol, neu.symbol)) ? eingaben.map((e) => (gleicherCoin(e.symbol, neu.symbol) ? neu : e)) : [...eingaben, neu]
 
 /** Was auf einem Bild steht, ersetzt die Felder dieser Coins; alles andere bleibt, wie es ist. */
 export const ausBild = (eingaben: readonly Eingabezeile[], coins: readonly Bildcoin[]): Eingabezeile[] =>
