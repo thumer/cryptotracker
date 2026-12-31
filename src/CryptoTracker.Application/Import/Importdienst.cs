@@ -193,6 +193,34 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
     }
 
+    /// <summary>
+    /// Berichtigt, wie viel bei einem Handel wirklich weggegangen ist, etwa weil die Liste mehr nennt, als je da war.
+    /// Ohne Menge gilt wieder die Liste.
+    /// </summary>
+    public async Task BerichtigeAsync(string vorgangId, decimal? menge, string? grund, CancellationToken abbruch)
+    {
+        var handel = ablage.Zeilen().Handel.FirstOrDefault(h => Uebernehmer.HandelId(h.Id) == vorgangId)
+            ?? throw new Importablehnung("Berichtigen lässt sich nur die Menge eines Kaufs, Verkaufs oder Tauschs.");
+        var text = grund?.Trim() ?? "";
+        if (menge is not null && (menge <= 0m || text.Length is 0 or > 300))
+            throw new Importablehnung("Bitte eine Menge über null und einen Grund mit höchstens 300 Zeichen angeben.");
+        // Bei einem Kauf ist das der bezahlte Euro-Betrag; der steht auf dem Beleg.
+        if (menge is not null && Buchungsart.IstGeld(handel.VonSymbol))
+            throw new Importablehnung("Der bezahlte Betrag eines Kaufs lässt sich hier nicht ändern.");
+        var vorher = quelle.Lade();
+        Aendere(b => b.MitBerichtigung(handel.Id, menge is { } m ? new Mengenberichtigung(m, text) : null));
+        await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
+    }
+
+    /// <summary>Hakt eine der notierten Fragen ab oder öffnet sie wieder.</summary>
+    public void SetzeFrage(string? titel, bool erledigt)
+    {
+        var e = quelle.Lade().Entscheidungen;
+        if (titel is null || e.OffenePunkte.Concat(e.ErledigtePunkte).All(p => p.Titel != titel))
+            throw new Importablehnung("Diese Frage gibt es nicht mehr. Bitte die Seite neu laden.");
+        ablage.Aendere(b => b.MitFrage(titel, erledigt));
+    }
+
     /// <summary>Trägt eine einzelne Bewegung ein. Sie steht danach bei den Importen und lässt sich dort zurücknehmen.</summary>
     public async Task<Importergebnis> TrageEinAsync(Eigeneintrag eintrag, CancellationToken abbruch)
     {

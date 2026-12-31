@@ -256,6 +256,8 @@ export interface Einordnung {
 
 export interface Klaerung {
   notizen: { titel: string; text: string }[]
+  /** Fragen, die du als erledigt markiert hast. */
+  erledigteNotizen: { titel: string; text: string }[]
   offen: Klaerpunkt[]
   erledigt: Klaerpunkt[]
   fehlendeKurse: string[]

@@ -25,6 +25,9 @@ public sealed record Zeitraumeingabe(string Wallet, DateOnly Von, DateOnly Bis);
 public sealed record Listeneingabe(bool Vorhanden);
 public sealed record Schluesselpaareingabe(string? Schluessel, string? Geheimnis);
 public sealed record Abrufeingabe(DateOnly Ab);
+/// <param name="Menge">Was bei dem Handel wirklich weggegangen ist; ohne Angabe gilt wieder die Liste.</param>
+public sealed record Berichtigungseingabe(decimal? Menge, string? Grund);
+public sealed record Frageneingabe(string? Titel, bool Erledigt);
 public sealed record Einordnungseingabe(Einstufung? Einstufung, string? Gegenwallet);
 
 /// <summary>Neue Bewegungen aus Dateien oder direkt von der Börse. Gespeichert wird nur, was in der Vorschau bestätigt wurde.</summary>
@@ -123,6 +126,20 @@ public sealed class ImportController(IGrundlagenquelle quelle, IImportablage abl
     public async Task<IActionResult> OrdneEin(string vorgangId, Einordnungseingabe eingabe, CancellationToken abbruch)
     {
         await import.OrdneEinAsync(vorgangId, eingabe.Einstufung, eingabe.Gegenwallet, abbruch);
+        return NoContent();
+    }
+
+    [HttpPut("berichtigung/{vorgangId}", Name = "SetBerichtigung")]
+    public async Task<IActionResult> Berichtige(string vorgangId, Berichtigungseingabe eingabe, CancellationToken abbruch)
+    {
+        await import.BerichtigeAsync(vorgangId, eingabe.Menge, eingabe.Grund, abbruch);
+        return NoContent();
+    }
+
+    [HttpPut("frage", Name = "SetFrage")]
+    public IActionResult SetzeFrage(Frageneingabe eingabe)
+    {
+        import.SetzeFrage(eingabe.Titel, eingabe.Erledigt);
         return NoContent();
     }
 
