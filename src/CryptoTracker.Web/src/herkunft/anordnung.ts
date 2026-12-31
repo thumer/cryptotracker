@@ -29,6 +29,8 @@ export interface Anordnung {
 export const kastenbreite = 172
 const abstandUnten = 18
 const kleinsterAbstand = 64
+/** Enger wird es nur, wenn dafür das ganze Bild ohne Schieben Platz hat. */
+const engsterAbstand = 40
 const fadenhoehe = 150
 const duennsterFaden = 2
 
@@ -100,7 +102,8 @@ export function ordneAn(bild: Flussbild, verfuegbar: number, kastenhoehe: (stati
   const oben = Math.min(...[...knoten.values()].map((k) => k.y))
   for (const k of knoten.values()) k.y -= oben
 
-  const abstand = spaltenzahl > 1 ? Math.min(220, Math.max(kleinsterAbstand, (verfuegbar - spaltenzahl * kastenbreite) / (spaltenzahl - 1))) : 0
+  const platz = spaltenzahl > 1 ? (verfuegbar - spaltenzahl * kastenbreite) / (spaltenzahl - 1) : 0
+  const abstand = spaltenzahl > 1 ? (platz >= engsterAbstand ? Math.min(220, platz) : kleinsterAbstand) : 0
   const xVon = (spalte: number) => spalte * (kastenbreite + abstand)
 
   // Wo ein Faden in einen Kasten eintritt, richtet sich nach der Höhe, aus der er kommt; so kreuzen sich möglichst wenige.

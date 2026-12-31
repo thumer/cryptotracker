@@ -73,7 +73,7 @@ public static class Vorgangsliste
             .Select(b => grundlage.Ergebnis.Entstanden[(b.VonPostenId ?? b.NachPostenId)!].Topf).Distinct().ToList();
         var pflichtig = realisierungen.Where(r => r.Behandlung != Behandlung.Steuerfrei).ToList();
         var zeile = new Vorgangszeile(
-            vorgang.Id, vorgang.Zeit, Steuerregeln.Tag(vorgang.Zeit), default, "", null, "", null, null, null, null, null, null,
+            vorgang.Id, vorgang.Zeit, Steuerregeln.Tag(vorgang.Zeit), Art(vorgang, namen), "", null, "", null, null, null, null, null, null,
             toepfe.Count == 1 ? toepfe[0] : null,
             pflichtig.Count > 0,
             pflichtig.Count == 0 || pflichtig.Any(r => r.Gewinn is null) ? null : Steuerregeln.AufCent(pflichtig.Sum(r => r.Gewinn!.Value)),
@@ -83,19 +83,17 @@ public static class Vorgangsliste
 
         return MitLinks(vorgang, vorgang switch
         {
-            Kauf k => In(k.Wallet) with { Art = Vorgangsart.Kauf, NachSymbol = k.Symbol, NachMenge = k.Menge, WertEur = k.KostenEur },
+            Kauf k => In(k.Wallet) with { NachSymbol = k.Symbol, NachMenge = k.Menge, WertEur = k.KostenEur },
             Verkauf v => In(v.Wallet) with
             {
-                Art = v.Zahlung ? Vorgangsart.Zahlung : Vorgangsart.Verkauf, VonSymbol = v.Symbol, VonMenge = v.Menge, WertEur = v.ErloesEur
+                VonSymbol = v.Symbol, VonMenge = v.Menge, WertEur = v.ErloesEur
             },
             Tausch t => In(t.Wallet) with
             {
-                Art = t.Umstellung ? Vorgangsart.Umstellung : Vorgangsart.Tausch,
                 VonSymbol = t.Symbol, VonMenge = t.Menge, NachSymbol = t.NachSymbol, NachMenge = t.NachMenge, WertEur = t.MarktwertEur
             },
             Transfer t => In(t.VonWallet) with
             {
-                Art = namen.Person(t.VonWallet) == namen.Person(t.NachWallet) ? Vorgangsart.Transfer : Vorgangsart.Uebergabe,
                 NachPerson = namen.Person(t.NachWallet), NachWalletname = namen.Name(t.NachWallet),
                 VonSymbol = t.Symbol, VonMenge = t.Menge, NachSymbol = t.Symbol, NachMenge = t.NachMenge,
                 Gegenwallet = !int.TryParse(t.Id.AsSpan(1), out var nr) || grundlage.Entscheidungen.Gegenwallet.GetValueOrDefault(nr) is not { } genannt ? null
@@ -103,31 +101,34 @@ public static class Vorgangsliste
             },
             Zugang z => In(z.Wallet) with
             {
-                Art = z.Art switch
-                {
-                    ZugangArt.OhneKosten => Vorgangsart.Zugang,
-                    ZugangArt.LaufendeEinkunft => Vorgangsart.LaufendeEinkunft,
-                    _ => Vorgangsart.Unbelegt
-                },
                 NachSymbol = z.Symbol, NachMenge = z.Menge, WertEur = z.WertEur
             },
             Abgang a => In(a.Wallet) with
             {
                 // Nur was als eigene Zeile eingelesen oder eingetragen wurde, lässt sich verbinden.
                 Gegenwallet = a.Art is AbgangArt.Verloren or AbgangArt.Unbekannt && a.Id.StartsWith('X') ? new(null, true, a.Wallet) : null,
-                Art = a.Art switch
-                {
-                    AbgangArt.Geschenk => Vorgangsart.Geschenk,
-                    AbgangArt.Gebuehr => Vorgangsart.Gebuehr,
-                    AbgangArt.Verloren => Vorgangsart.Verloren,
-                    AbgangArt.Schwund => Vorgangsart.Fehltausch,
-                    _ => Vorgangsart.Unbekannt
-                },
                 VonSymbol = a.Symbol, VonMenge = a.Menge
             },
             _ => throw new InvalidOperationException($"Unbekannter Vorgang {vorgang.GetType().Name}")
         });
     }
+
+    internal static Vorgangsart Art(Vorgang vorgang, Walletnamen namen) => vorgang switch
+    {
+        Kauf => Vorgangsart.Kauf,
+        Verkauf v => v.Zahlung ? Vorgangsart.Zahlung : Vorgangsart.Verkauf,
+        Tausch t => t.Umstellung ? Vorgangsart.Umstellung : Vorgangsart.Tausch,
+        Transfer t => namen.Person(t.VonWallet) == namen.Person(t.NachWallet) ? Vorgangsart.Transfer : Vorgangsart.Uebergabe,
+        Zugang { Art: ZugangArt.OhneKosten } => Vorgangsart.Zugang,
+        Zugang { Art: ZugangArt.LaufendeEinkunft } => Vorgangsart.LaufendeEinkunft,
+        Zugang => Vorgangsart.Unbelegt,
+        Abgang { Art: AbgangArt.Geschenk } => Vorgangsart.Geschenk,
+        Abgang { Art: AbgangArt.Gebuehr } => Vorgangsart.Gebuehr,
+        Abgang { Art: AbgangArt.Verloren } => Vorgangsart.Verloren,
+        Abgang { Art: AbgangArt.Schwund } => Vorgangsart.Fehltausch,
+        Abgang => Vorgangsart.Unbekannt,
+        _ => throw new InvalidOperationException($"Unbekannter Vorgang {vorgang.GetType().Name}")
+    };
 
     private static Vorgangszeile MitLinks(Vorgang vorgang, Vorgangszeile zeile)
     {

@@ -17,16 +17,21 @@ const zeichen: Record<StationArt, LucideIcon> = {
 
 /** Bei Kauf und Ziel steht dazu, wie viele Euro darin stecken. */
 const zeigtEuro = (s: Station) => (s.art === 'Kauf' || s.art === 'Heute' || s.art === 'Verkauf' || s.art === 'Zahlung') && s.einstand > 0
+/** Was im Bild hervorgehoben ist. */
+export type Hier = { vorgang: string } | { wallet: string; symbol: string }
+const istHier = (s: Station, hier: Hier | undefined) =>
+  hier !== undefined && ('vorgang' in hier ? s.vorgaenge.includes(hier.vorgang) : s.wallet === hier.wallet && s.symbol === hier.symbol)
+
 const kastenhoehe = (s: Station) => (zeigtEuro(s) ? 112 : 92) + (artZweck(s.art, s.person) ? 18 : 0)
 const rand = 12
 
 type Auswahl = { art: 'station'; id: string } | { art: 'faden'; nummer: number } | null
 
 /**
- * Der Weg als Bild: links der Kauf, rechts das Ziel. Bei einem Vorgang (`hier`) geht es nach ihm bis heute weiter. Jeder Faden sind dieselben Coins von Anfang bis Ende,
+ * Der Weg als Bild: links der Kauf, rechts das Ziel. Geht es um einen Vorgang oder ein Wallet (`hier`), ist das hervorgehoben, und der Weg läuft danach bis heute weiter. Jeder Faden sind dieselben Coins von Anfang bis Ende,
  * so breit wie die eingesetzten Euro und in der Farbe des Coins, in dem sie gerade stecken.
  */
-export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: Herkunft['angaben']; hier: string | undefined }) {
+export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: Herkunft['angaben']; hier?: Hier | undefined }) {
   const [vollstaendig, setVollstaendig] = useState(false)
   const kurz = useMemo(() => ohneWinzige(ganz), [ganz])
   const bild = vollstaendig ? ganz : kurz.bild
@@ -67,7 +72,7 @@ export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: 
           <CoinName key={s} symbol={s} />
         ))}
         <span>Je breiter der Faden, desto mehr Euro stecken darin.</span>
-        {hier ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-3.5 rounded-sm border-2 border-accent bg-accent-soft" />Dieser Vorgang</span> : null}
+        {hier ? <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-3.5 rounded-sm border-2 border-accent bg-accent-soft" />{'vorgang' in hier ? 'Dieser Vorgang' : 'Dieses Wallet'}</span> : null}
         {kurz.weggelassen > 0 ? (
           <button type="button" onClick={() => { setVollstaendig(!vollstaendig); setFest(null); setZeiger(null) }} className="min-h-8 rounded-control text-accent underline underline-offset-3 hover:text-accent-hover">
             {vollstaendig ? 'Sehr kleine Wege weglassen' : `${anzahl(kurz.weggelassen, 'sehr kleiner Weg', 'sehr kleine Wege')} (zusammen ${euro(kurz.einstand)}) einblenden`}
@@ -102,7 +107,7 @@ export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: 
           </svg>
           {plan.kaesten.map(({ station, x, y, hoehe }) => (
             <Kasten
-              key={station.id} station={station} hier={hier !== undefined && station.vorgaenge.includes(hier)} zumNachsehen={station.vorgaenge.some((v) => angaben[v]?.links.length || angaben[v]?.empfaenger)} blass={helleStationen !== null && !helleStationen.has(station.id)} gewaehlt={fest === station.id}
+              key={station.id} station={station} hier={istHier(station, hier) ? (hier && 'vorgang' in hier ? 'dieser Vorgang' : 'dieses Wallet') : undefined} zumNachsehen={station.vorgaenge.some((v) => angaben[v]?.links.length || angaben[v]?.empfaenger)} blass={helleStationen !== null && !helleStationen.has(station.id)} gewaehlt={fest === station.id}
               ort={{ left: x + rand, top: y + rand, width: kastenbreite, height: hoehe }}
               onZeiger={(an) => setZeiger(an ? { art: 'station', id: station.id } : null)} onWahl={() => setFest(fest === station.id ? null : station.id)}
             />
@@ -120,7 +125,7 @@ export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: 
             . {faden.topf}, steuerlich angeschafft am {datum(faden.angeschafft)}.
           </p>
         ) : gewaehlt ? (
-          <Einzelheiten key={gewaehlt.id} angaben={angaben} station={gewaehlt} schritte={schritteIn(ganz, gewaehlt.id)} onZu={() => setFest(null)} />
+          <Einzelheiten key={gewaehlt.id} mitWallet={!hier || 'vorgang' in hier || !istHier(gewaehlt, hier)} angaben={angaben} station={gewaehlt} schritte={schritteIn(ganz, gewaehlt.id)} onZu={() => setFest(null)} />
         ) : (
           <p className="text-ink-muted">Auf einen Kasten klicken: Dann leuchten nur seine Coins, und hier erscheinen die Buchungen dahinter, mit Link zur Überweisung und zur Adresse, wo es sie gibt.</p>
         )}
@@ -131,7 +136,7 @@ export function Flussbild({ bild: ganz, angaben, hier }: { bild: Bild; angaben: 
 
 function Kasten({ station, hier, zumNachsehen, ort, blass, gewaehlt, onZeiger, onWahl }: {
   station: Station
-  hier: boolean
+  hier: string | undefined
   zumNachsehen: boolean
   ort: { left: number; top: number; width: number; height: number }
   blass: boolean
@@ -154,7 +159,7 @@ function Kasten({ station, hier, zumNachsehen, ort, blass, gewaehlt, onZeiger, o
       <span className="flex items-center gap-1.5 text-ink-muted">
         <Zeichen aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="truncate">{stationTitel(station)}</span>
-        {hier ? <span className="sr-only">, dieser Vorgang</span> : null}
+        {hier ? <span className="sr-only">, {hier}</span> : null}
         {zumNachsehen ? <><Link2 aria-hidden="true" className="ml-auto size-3.5 shrink-0" /><span className="sr-only">, mit Link zur Blockchain</span></> : null}
       </span>
       {artZweck(station.art, station.person) ? <span className="truncate text-[0.8125rem] text-ink-muted">{artZweck(station.art, station.person)}</span> : null}
@@ -187,7 +192,7 @@ function schritteIn(bild: Bild, stationId: string): Buchung[] {
   return [...je.values()].sort((a, b) => a.tag.localeCompare(b.tag))
 }
 
-function Einzelheiten({ station, schritte, angaben, onZu }: { station: Station; schritte: Buchung[]; angaben: Herkunft['angaben']; onZu: () => void }) {
+function Einzelheiten({ station, schritte, angaben, mitWallet, onZu }: { station: Station; mitWallet: boolean; schritte: Buchung[]; angaben: Herkunft['angaben']; onZu: () => void }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-2">
@@ -199,6 +204,7 @@ function Einzelheiten({ station, schritte, angaben, onZu }: { station: Station; 
           </span>
           <TopfMarke topf={station.topf} />
           {station.einstand > 0 ? <span className="text-ink-muted tabular-nums">{euro(station.einstand)} eingesetzt</span> : null}
+          {mitWallet ? <Link to="/wallet" search={{ wallet: station.wallet, symbol: station.symbol }}>Alles zu {station.walletname}</Link> : null}
         </p>
         <ul className="flex flex-wrap gap-x-8 gap-y-2">
           {schritte.map((s) =>

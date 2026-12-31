@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import type {
-  Abdeckung, Assistentlage, Bestand, Bildergebnis, Boersenlage, Coinmenge, Eigeneintrag, Einstufung, Gespraech, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Standuebersicht, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zeitraum, Zuordnung, Zuordnungseingabe,
+  Abdeckung, Assistentlage, Bestand, Bildergebnis, Boersenlage, Coinmenge, Eigeneintrag, Einstufung, Gespraech, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Standuebersicht, Topf, Vorgangszeile, Vormerkungsansicht, Walletansicht, Walletinhalt, Wirkung, Zeitraum, Zuordnung, Zuordnungseingabe,
 } from './typen.ts'
 import { apiErrorFrom } from '../konto/api/client.ts'
 
@@ -55,6 +55,11 @@ export const herkunftBestandAbfrage = (ziel: Bestandsziel) =>
 
 export const herkunftVorgangAbfrage = (id: string) =>
   queryOptions({ queryKey: ['herkunft', 'vorgang', id], queryFn: ({ signal }) => hole<Herkunft>(`/herkunft/vorgang/${encodeURIComponent(id)}`, signal) })
+
+export const walletsAbfrage = queryOptions({ queryKey: ['herkunft', 'wallets'], queryFn: ({ signal }) => hole<Walletinhalt[]>('/herkunft/wallets', signal) })
+
+export const walletAbfrage = (wallet: string, symbol: string) =>
+  queryOptions({ queryKey: ['herkunft', 'wallet', wallet, symbol], queryFn: ({ signal }) => hole<Walletansicht>(`/herkunft/wallet?${new URLSearchParams({ wallet, symbol })}`, signal) })
 
 const zuordnungPfad = (id: string) => `/zuordnung/${encodeURIComponent(id)}`
 

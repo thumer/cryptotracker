@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ChevronRight, Download, MessagesSquare } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { bestandAbfrage, staendeAbfrage } from '../api/abfragen.ts'
+import { bestandAbfrage, staendeAbfrage, walletsAbfrage } from '../api/abfragen.ts'
 import type { Coin, Personenbestand, Platz, Topfsumme, Walletstaende } from '../api/typen.ts'
 import { Standmarke } from '../staende/StaendeSeite.tsx'
 import { CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
@@ -52,7 +52,7 @@ export function BestandSeite() {
         wahl={[{ wert: 'coin', text: 'Nach Coin' }, { wert: 'wallet', text: 'Nach Börse/Wallet' }]}
         onWahl={(wert) => void navigate({ search: { person, nach: wert === 'wallet' ? wert : undefined }, replace: true, resetScroll: false })}
       />
-      {nach === 'wallet' ? <Wallets wallets={nachWallet(gewaehlt.coins)} /> : <Coins coins={gewaehlt.coins} />}
+      {nach === 'wallet' ? <Wallets wallets={nachWallet(gewaehlt.coins)} person={gewaehlt.person} /> : <Coins coins={gewaehlt.coins} />}
     </div>
   )
 }
@@ -141,7 +141,8 @@ function Reste({ titel, offen, className, children }: { titel: string; offen?: b
   )
 }
 
-function Wallets({ wallets }: { wallets: Walletbestand[] }) {
+function Wallets({ wallets, person }: { wallets: Walletbestand[]; person: string }) {
+  const leere = useQuery(walletsAbfrage).data?.filter((w) => w.leer && w.person === person) ?? []
   const gross = wallets.filter((w) => w.plaetze.length > 0)
   const klein = wallets.filter((w) => w.plaetze.length === 0)
   const staende = useQuery(staendeAbfrage).data?.wallets
@@ -153,6 +154,25 @@ function Wallets({ wallets }: { wallets: Walletbestand[] }) {
         <Reste titel={`${anzahl(klein.length, 'Wallet', 'Wallets')} nur mit kleinen Resten unter ${kleinBis} € oder ohne Kurs`} offen={gross.length === 0}>
           <div className="mt-2 grid gap-4">{klein.map(karte)}</div>
         </Reste>
+      ) : null}
+      {leere.length > 0 ? (
+        <section className="grid gap-3">
+          <h2>Heute leer</h2>
+          <Karte className="overflow-hidden">
+            <ul>
+              {leere.map((w) => (
+                <li key={w.wallet} className="border-b border-line last:border-b-0">
+                  <Link to="/wallet" search={{ wallet: w.wallet }} className="flex items-center gap-3 px-4 py-3 text-ink no-underline hover:bg-sunken hover:text-ink sm:px-5">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+                      <span className="font-medium break-words">{w.walletname}</span><span className="text-sm text-ink-muted">Hinein und heraus: {anzahl(w.coins.length, 'Coin', 'Coins')}</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-ink-faint" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Karte>
+        </section>
       ) : null}
     </>
   )
@@ -175,13 +195,16 @@ function WalletKarte({ wallet: w, pruefung }: { wallet: Walletbestand; pruefung:
         </h2>
         <p className="text-xl font-semibold tabular-nums">{w.wert === null ? <span className="text-base font-normal text-ink-muted">kein Kurs</span> : euro(w.wert)}</p>
         {w.wert !== null && w.ohneKurs.length > 0 ? <p className="w-full text-sm text-ink-muted">Ohne Kurs und nicht im Wert: {w.ohneKurs.join(', ')}</p> : null}
-        {pruefung ? (
-          <div className="-mb-1.5 w-full">
+        <div className="-mb-1.5 flex w-full flex-wrap gap-x-6">
+          {pruefung ? (
             <Link to="/staende" search={{ wallet: w.wallet }} className="inline-flex min-h-9 items-center gap-1 no-underline hover:underline">
               <Standmarke stand={pruefung.staende[0]} /><ChevronRight aria-hidden="true" className="size-4 text-ink-faint" />
             </Link>
-          </div>
-        ) : null}
+          ) : null}
+          <Link to="/wallet" search={{ wallet: w.wallet }} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium no-underline hover:underline">
+            Hinein und heraus<ChevronRight aria-hidden="true" className="size-4 text-ink-faint" />
+          </Link>
+        </div>
       </div>
       {w.plaetze.length === 0 ? zeilen(w.reste) : zeilen(w.plaetze)}
       {w.plaetze.length > 0 && w.reste.length > 0 ? (

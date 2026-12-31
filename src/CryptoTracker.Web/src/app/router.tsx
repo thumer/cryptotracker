@@ -16,6 +16,7 @@ import { filterarten, type Filterart } from '../vorgaenge/filter.ts'
 import { VorgaengeSeite } from '../vorgaenge/VorgaengeSeite.tsx'
 import { SicherungSeite } from '../sicherung/SicherungSeite.tsx'
 import { ZuordnenSeite } from '../zuordnen/ZuordnenSeite.tsx'
+import { WalletSeite } from '../herkunft/WalletSeite.tsx'
 import { Rahmen } from './Rahmen.tsx'
 
 const text = (wert: unknown) => (typeof wert === 'string' && wert !== '' ? wert : typeof wert === 'number' ? String(wert) : undefined)
@@ -48,6 +49,13 @@ const herkunft = createRoute({
     topf: suche['topf'] === 'Altbestand' || suche['topf'] === 'Neubestand' ? suche['topf'] : undefined,
   }),
   component: BestandHerkunftSeite,
+})
+
+const wallet = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/wallet',
+  validateSearch: (suche: Record<string, unknown>): { wallet: string; symbol?: string } => ({ wallet: text(suche['wallet']) ?? '', symbol: text(suche['symbol']) }),
+  component: WalletSeite,
 })
 
 const vorgaenge = createRoute({
@@ -112,7 +120,7 @@ const assistent = createRoute({
   component: AssistentSeite,
 })
 
-export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, zeitraeume, staende, assistent, meinZugang, zugaenge]), scrollRestoration: true })
+export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, wallet, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, zeitraeume, staende, assistent, meinZugang, zugaenge]), scrollRestoration: true })
 
 declare module '@tanstack/react-router' {
   interface Register {

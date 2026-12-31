@@ -4,11 +4,11 @@ import type { Faden, Flussbild, Station } from '../api/typen.ts'
 import { kastenbreite, ohneWinzige, ordneAn } from './anordnung.ts'
 
 const station = (id: string, spalte: number, symbol = 'ETH'): Station => ({
-  id, spalte, art: 'Kauf', von: '2024-01-01', bis: '2024-01-01', walletname: 'Börse', person: 'Anna', symbol, menge: 1, einstand: 1, topf: 'Neubestand', vorgaenge: [id],
+  id, spalte, art: 'Kauf', von: '2024-01-01', bis: '2024-01-01', wallet: 'boerse', walletname: 'Börse', person: 'Anna', symbol, menge: 1, einstand: 1, topf: 'Neubestand', vorgaenge: [id],
 })
 const faden = (einstand: number, ...ids: [string, string][]): Faden => ({
   einstand, topf: 'Neubestand', angeschafft: '2024-01-01',
-  schritte: ids.map(([stationId, symbol]) => ({ stationId, art: 'Kauf', tag: '2024-01-01', vorgangId: stationId, walletname: 'Börse', person: 'Anna', symbol, menge: 1 })),
+  schritte: ids.map(([stationId, symbol]) => ({ stationId, art: 'Kauf', tag: '2024-01-01', vorgangId: stationId, wallet: 'boerse', walletname: 'Börse', person: 'Anna', symbol, menge: 1 })),
 })
 
 // Bitcoin wird zu Ethereum, dazu ein direkter Kauf und einer, der eine Spalte überspringt.

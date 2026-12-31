@@ -55,7 +55,7 @@ public static class Herkunftsauskunft
             null, zeile.Person, zeile, teile, Angaben(grundlage, ganz));
     }
 
-    private static Dictionary<string, Buchungsangabe> Angaben(Grundlage grundlage, Flussbild bild)
+    internal static Dictionary<string, Buchungsangabe> Angaben(Grundlage grundlage, Flussbild bild)
     {
         var ids = bild.Faeden.SelectMany(f => f.Schritte).Select(s => s.VorgangId).OfType<string>().ToHashSet();
         return grundlage.Uebernahme.Vorgaenge.Where(v => ids.Contains(v.Id)).Select(v => (v.Id, Angabe: Blockexplorer.Fuer(v)))
