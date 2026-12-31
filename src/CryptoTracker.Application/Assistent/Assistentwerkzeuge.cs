@@ -92,7 +92,7 @@ public sealed class Assistentwerkzeuge(IGrundlagenquelle quelle, IKursquelle kur
         var einzeln = person is not null && jahr is { } && zeilen.Count == 1 ? finanzamt.Zeige(zeilen[0].Person, zeilen[0].Jahr) : null;
         return new
         {
-            jahre = zeilen.Select(j => new { j.Person, j.Jahr, laeuftNoch = j.Laeuft, j.Bedarf, j.Ergebnis, steuerOhneAbzug = j.Ergebnis.OffeneSteuer, j.Veraeusserungen, j.Festgeschrieben, datenSeitherGeaendert = j.WeichtAb }),
+            jahre = zeilen.Select(j => new { j.Person, j.Jahr, laeuftNoch = j.Laeuft, j.Bedarf, j.Ergebnis, steuerOhneAbzug = j.Ergebnis.OffeneSteuer, j.Veraeusserungen, j.Festgeschrieben, datenSeitherGeaendert = j.WeichtAb, alsVerjaehrtVermerkt = j.Verjaehrt }),
             einzelheiten = einzeln is null ? null : new
             {
                 einschaetzung = einzeln.Nachweis.Einschaetzung.Saetze, offen = einzeln.Nachweis.Offen, hinweise = einzeln.Nachweis.Hinweise, einzeln.Abweichung,

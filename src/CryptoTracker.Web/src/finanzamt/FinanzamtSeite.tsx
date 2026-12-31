@@ -47,8 +47,13 @@ function Zeile({ jahr: j }: { jahr: Jahreszeile }) {
         className="flex min-h-16 items-center gap-x-4 px-4 py-3 text-ink no-underline hover:bg-sunken hover:text-ink sm:px-5">
         <span className="w-12 text-lg font-semibold tabular-nums">{j.jahr}</span>
         <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className={cx('font-medium', j.bedarf === 'Erklaeren' && 'text-accent', j.bedarf === 'Unklar' && 'text-warning')}>{bedarfText[j.bedarf]}</span>
+          {j.verjaehrt ? (
+            <span className="font-medium">Verjährt</span>
+          ) : (
+            <span className={cx('font-medium', j.bedarf === 'Erklaeren' && 'text-accent', j.bedarf === 'Unklar' && 'text-warning')}>{bedarfText[j.bedarf]}</span>
+          )}
           <span className="flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
+            {j.verjaehrt ? <span>von dir vermerkt am {datum(j.verjaehrt)}</span> : null}
             {j.laeuft ? <span>läuft noch</span> : null}
             {j.festgeschrieben ? (
               <span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />festgeschrieben am {datum(j.festgeschrieben)}</span>

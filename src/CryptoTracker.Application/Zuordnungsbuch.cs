@@ -24,6 +24,7 @@ public sealed record Zuordnungsbuch
     public IReadOnlyList<Zuordnungseintrag> Eintraege { get; init; } = [];
     public IReadOnlyList<Vormerkung> Vormerkungen { get; init; } = [];
     public IReadOnlyList<Jahreseintrag> Jahre { get; init; } = [];
+    public IReadOnlyList<Verjaehrungseintrag> Verjaehrungen { get; init; } = [];
 
     /// <summary>Die gültige Entscheidung zu einem Vorgang ist die letzte.</summary>
     public Zuordnungseintrag? Gueltig(string vorgangId) => Eintraege.LastOrDefault(e => e.VorgangId == vorgangId) is { Teile: not null } e ? e : null;
@@ -46,6 +47,11 @@ public sealed record Zuordnungsbuch
     public IEnumerable<(string Person, int Jahr)> Abschluesse()
         => Jahre.Select(j => (j.Person, j.Jahr)).Distinct().Where(j => Abschluss(j.Person, j.Jahr) is not null);
 
+    /// <summary>Seit wann ein Jahr als verjährt vermerkt ist; <c>null</c>, wenn es das nicht ist.</summary>
+    public DateTimeOffset? Verjaehrt(string person, int jahr)
+        => Verjaehrungen.LastOrDefault(v => v.Person == person && v.Jahr == jahr) is { Verjaehrt: true } v ? v.Zeit : null;
+
+    public Zuordnungsbuch Mit(Verjaehrungseintrag eintrag) => this with { Verjaehrungen = [.. Verjaehrungen, eintrag] };
     public Zuordnungsbuch Mit(Jahreseintrag eintrag) => this with { Jahre = [.. Jahre, eintrag] };
     public Zuordnungsbuch Mit(Zuordnungseintrag eintrag) => this with { Eintraege = [.. Eintraege, eintrag] };
     public Zuordnungsbuch Mit(Vormerkung vormerkung) => this with { Vormerkungen = [.. Vormerkungen, vormerkung] };

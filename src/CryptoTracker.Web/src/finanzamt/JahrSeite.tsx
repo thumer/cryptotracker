@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ChevronRight, FileSpreadsheet, FileText, Lock, LockOpen } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { jahrAbfrage, klaerungAbfrage, nachweisAdresse, oeffneJahr, schreibeFest } from '../api/abfragen.ts'
+import { jahrAbfrage, klaerungAbfrage, nachweisAdresse, oeffneJahr, schreibeFest, setzeVerjaehrt } from '../api/abfragen.ts'
 import type { Bestandszeile, Fassung, Jahr, Veraeusserung } from '../api/typen.ts'
 import { CoinName, eingabefeld, Fehler, Hinweis, Karte, Knopf, knopfAussehen, Laedt, TopfMarke, Zahl } from '../ui/Bausteine.tsx'
 import { cx } from '../ui/cx.ts'
@@ -46,7 +46,8 @@ function Ansicht({ daten }: { daten: Jahr }) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="grid grid-cols-1 gap-6">
           <Karte className="grid grid-cols-1 gap-4 p-4 sm:p-5">
-            <h2>{bedarfText[n.einschaetzung.bedarf]}</h2>
+            <h2>{daten.verjaehrt ? 'Verjährt' : bedarfText[n.einschaetzung.bedarf]}</h2>
+            {daten.verjaehrt ? <p>Das hast du am {datum(daten.verjaehrt)} so vermerkt. Ohne den Vermerk würde gelten:</p> : null}
             <div className="grid gap-1.5">{n.einschaetzung.saetze.map((t) => <p key={t}>{t}</p>)}</div>
             <dl className="flex flex-wrap gap-x-10 gap-y-3">
               {n.mitKennzahlen ? (
@@ -81,7 +82,8 @@ function Ansicht({ daten }: { daten: Jahr }) {
             <p className="text-ink-muted">{gueltig ? 'Genau die Dateien von damals.' : 'Ein Entwurf nach heutigem Stand.'}</p>
             <Dateien person={n.person} jahr={n.jahr} />
           </Karte>
-          {gueltig ? <Oeffnen person={n.person} jahr={n.jahr} /> : <Festschreiben daten={daten} fragen={fragen} />}
+          {gueltig ? <Oeffnen person={n.person} jahr={n.jahr} /> : daten.verjaehrt ? null : <Festschreiben daten={daten} fragen={fragen} />}
+          {daten.verjaehrt || daten.verjaehrbar ? <Verjaehrung person={n.person} jahr={n.jahr} verjaehrt={daten.verjaehrt !== null} /> : null}
         </div>
       </div>
       {fassungen.some((f) => !f.gueltig) ? <Fassungen person={n.person} jahr={n.jahr} liste={fassungen.filter((f) => !f.gueltig)} /> : null}
@@ -118,6 +120,22 @@ function Festschreiben({ daten: { nachweis: n, sperrgrund }, fragen }: { daten: 
       ) : (
         <Knopf art="haupt" className="w-fit" onClick={() => setSicher(true)}>Festschreiben …</Knopf>
       )}
+    </Karte>
+  )
+}
+
+function Verjaehrung({ person, jahr, verjaehrt }: { person: string; jahr: number; verjaehrt: boolean }) {
+  const setzen = useMutation({ mutationFn: () => setzeVerjaehrt(person, jahr, !verjaehrt) })
+  return (
+    <Karte className="grid gap-3 p-4 sm:p-5">
+      <h2 className="text-lg">{verjaehrt ? 'Als verjährt vermerkt' : 'Schon verjährt?'}</h2>
+      <p className="text-ink-muted">
+        {verjaehrt
+          ? 'Das Jahr gilt nicht mehr als offene Aufgabe. Gerechnet wird wie bisher.'
+          : 'Üblich sind fünf Jahre nach dem Ende des Jahres, bei hinterzogenen Steuern zehn. Ob es so weit ist, entscheidest du. An den Beträgen ändert sich nichts.'}
+      </p>
+      {setzen.error ? <Fehler fehler={setzen.error} /> : null}
+      <Knopf className="w-fit" disabled={setzen.isPending} onClick={() => setzen.mutate()}>{verjaehrt ? 'Vermerk zurücknehmen' : 'Als verjährt vermerken'}</Knopf>
     </Karte>
   )
 }

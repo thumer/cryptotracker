@@ -73,6 +73,7 @@ public class NachweisdateiTests
     [Theory]
     [InlineData("PUT", "/api/finanzamt/Anna/2024/abschluss")]
     [InlineData("POST", "/api/finanzamt/Anna/2024/oeffnen")]
+    [InlineData("PUT", "/api/finanzamt/Anna/2024/verjaehrung")]
     public async Task Festschreiben_VonEinerFremdenSeiteWirdAbgewiesen(string methode, string pfad)
     {
         var client = new Beispielanwendung().CreateClient();

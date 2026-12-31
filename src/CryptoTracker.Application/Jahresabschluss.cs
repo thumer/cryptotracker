@@ -17,6 +17,10 @@ public sealed record Jahresabschluss(int Fassung, Jahresergebnis Ergebnis, strin
 /// <param name="Grund">Beim Wiederöffnen immer angegeben.</param>
 public sealed record Jahreseintrag(string Person, int Jahr, DateTimeOffset Zeit, Jahresabschluss? Abschluss, string? Grund);
 
+/// <summary>Die Person hält ein altes Jahr für verjährt. An den Beträgen ändert das nichts.</summary>
+/// <param name="Verjaehrt"><c>false</c> heißt: Der Vermerk wurde zurückgenommen.</param>
+public sealed record Verjaehrungseintrag(string Person, int Jahr, DateTimeOffset Zeit, bool Verjaehrt);
+
 /// <summary>
 /// Ein festgeschriebenes Jahr liegt einer Erklärung zugrunde. Keine Zuordnung darf es danach noch ändern,
 /// auch keine zu einem früheren Vorgang, dessen Coins darin vorkommen.

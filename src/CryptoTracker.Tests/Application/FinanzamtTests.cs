@@ -187,6 +187,39 @@ public class FinanzamtTests
     }
 
     [Fact]
+    public void Verjaehre_VermerktDasJahrOhneDieBetraegeZuAendern()
+    {
+        var amt = Amt(new Quelle(Vorgaenge), Am(2030, 1, 1));
+        Jahreszeile Zeile() => amt.Jahre().Single(j => j is { Person: "Anna", Jahr: 2024 });
+        var vorher = Zeile();
+        amt.Zeige("Anna", 2024)!.Verjaehrbar.Should().BeTrue();
+
+        amt.Verjaehre("Anna", 2024, true).Should().BeNull();
+
+        Zeile().Should().Be(vorher with { Verjaehrt = Am(2030, 1, 1) });
+        amt.Zeige("Anna", 2024)!.Verjaehrt.Should().NotBeNull();
+        amt.Jahre().Where(j => j.Verjaehrt is not null).Should().ContainSingle("der Vermerk gilt nur für diese Person und dieses Jahr");
+        amt.Verjaehre("Anna", 2024, false).Should().BeNull();
+        Zeile().Should().Be(vorher);
+    }
+
+    [Fact]
+    public void Verjaehre_LehntZuJungeFestgeschriebeneUndFremdeJahreAb()
+    {
+        var q = new Quelle(Vorgaenge);
+        Amt(q, Am(2029, 12, 30)).Verjaehre("Anna", 2024, true).Should().Contain("1. Jänner 2030");
+        Amt(q, Am(2029, 12, 30)).Zeige("Anna", 2024)!.Verjaehrbar.Should().BeFalse();
+        Amt(q, Am(2030, 1, 1)).Verjaehre("Niemand", 2024, true).Should().NotBeNull();
+        Amt(q, Am(2030, 1, 1)).Zeige("Bert", 2024)!.Verjaehrbar.Should().BeFalse("dort ist nichts zu erklären");
+
+        Amt(q, Am(2030, 1, 1)).Schreibe("Anna", 2024);
+
+        Amt(q, Am(2030, 1, 1)).Verjaehre("Anna", 2024, true).Should().Contain("festgeschrieben");
+        Amt(q, Am(2030, 1, 1)).Zeige("Anna", 2024)!.Verjaehrbar.Should().BeFalse();
+        q.Buch.Verjaehrungen.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Sperre_GiltNurFuerDiePersonUndIhreCoins()
     {
         var q = new Quelle(Vorgaenge);

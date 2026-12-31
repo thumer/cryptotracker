@@ -410,6 +410,8 @@ export interface Jahreszeile {
   veraeusserungen: number
   festgeschrieben: string | null
   weichtAb: boolean
+  /** Seit wann die Person das Jahr als verjährt vermerkt hat. */
+  verjaehrt: string | null
 }
 
 export interface Veraeusserung {
@@ -461,6 +463,8 @@ export interface Jahr {
   /** Warum sich das Jahr jetzt nicht festschreiben lässt. */
   sperrgrund: string | null
   fassungen: Fassung[]
+  verjaehrt: string | null
+  verjaehrbar: boolean
 }
 
 export type Sicherungslage = 'NichtEingerichtet' | 'Wartet' | 'Aktuell' | 'Ueberfaellig'

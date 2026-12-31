@@ -6,8 +6,10 @@ namespace CryptoTracker.Application;
 /// <param name="Laeuft">Das Jahr ist noch nicht vorbei.</param>
 /// <param name="Festgeschrieben">Wann zuletzt; <c>null</c>, wenn das Jahr offen ist.</param>
 /// <param name="WeichtAb">Die Daten haben sich nach dem Festschreiben geändert.</param>
+/// <param name="Verjaehrt">Seit wann die Person das Jahr als verjährt vermerkt hat.</param>
 public sealed record Jahreszeile(
-    string Person, int Jahr, bool Laeuft, Jahresergebnis Ergebnis, Erklaerungsbedarf Bedarf, int Veraeusserungen, DateTimeOffset? Festgeschrieben, bool WeichtAb);
+    string Person, int Jahr, bool Laeuft, Jahresergebnis Ergebnis, Erklaerungsbedarf Bedarf, int Veraeusserungen, DateTimeOffset? Festgeschrieben, bool WeichtAb,
+    DateTimeOffset? Verjaehrt);
 
 /// <param name="Gueltig">Die letzte Fassung, solange das Jahr nicht wieder geöffnet wurde.</param>
 /// <param name="Grund">Warum das Jahr danach wieder geöffnet wurde.</param>
@@ -16,7 +18,10 @@ public sealed record Fassungszeile(int Fassung, DateTimeOffset Zeit, Jahresergeb
 /// <param name="Abweichung">Was sich seit dem Festschreiben geändert hat; <c>null</c>, wenn nichts oder nichts festgeschrieben ist.</param>
 /// <param name="Sperrgrund">Warum sich das Jahr jetzt nicht festschreiben lässt; <c>null</c>, wenn es geht.</param>
 /// <param name="Fassungen">Alle bisherigen, die neueste zuerst.</param>
-public sealed record Jahresantwort(Nachweis Nachweis, string? Abweichung, string? Sperrgrund, IReadOnlyList<Fassungszeile> Fassungen);
+/// <param name="Verjaehrt">Seit wann die Person das Jahr als verjährt vermerkt hat.</param>
+/// <param name="Verjaehrbar">Das Jahr ist alt genug und wäre sonst zu erklären.</param>
+public sealed record Jahresantwort(Nachweis Nachweis, string? Abweichung, string? Sperrgrund, IReadOnlyList<Fassungszeile> Fassungen,
+    DateTimeOffset? Verjaehrt, bool Verjaehrbar);
 
 public enum Dateiart { Excel, Pdf }
 
@@ -25,6 +30,9 @@ public sealed record Nachweisdatei(string Name, byte[] Inhalt);
 /// <summary>Jahresergebnisse, Nachweise und das Festschreiben.</summary>
 public sealed class Finanzamt(IGrundlagenquelle quelle, INachweisschreiber schreiber, INachweisablage ablage, TimeProvider uhr)
 {
+    /// <summary>So viele Jahre nach dem Ende des Jahres verjährt eine Steuer frühestens (§ 207 BAO). Hinterzogene Steuern brauchen länger.</summary>
+    private const int Verjaehrungsfrist = 5;
+
     private readonly Lock _sperre = new();
 
     /// <summary>Alle Jahre, in denen eine Person etwas mit Coins getan hat, das neueste zuerst.</summary>
@@ -38,7 +46,8 @@ public sealed class Finanzamt(IGrundlagenquelle quelle, INachweisschreiber schre
             return new Jahreszeile(
                 x.Person, x.Jahr, Laeuft(x.Jahr), nachweis.Ergebnis, nachweis.Einschaetzung.Bedarf, nachweis.Veraeusserungen.Count,
                 abschluss is null ? null : grundlage.Buch.Jahre.Last(j => j.Person == x.Person && j.Jahr == x.Jahr).Zeit,
-                abschluss is not null && abschluss.Pruefsumme != nachweis.Pruefsumme);
+                abschluss is not null && abschluss.Pruefsumme != nachweis.Pruefsumme,
+                grundlage.Buch.Verjaehrt(x.Person, x.Jahr));
         }).ToList();
     }
 
@@ -50,7 +59,28 @@ public sealed class Finanzamt(IGrundlagenquelle quelle, INachweisschreiber schre
         var nachweis = Nachweis.Erstelle(grundlage, person, jahr);
         var abschluss = grundlage.Buch.Abschluss(person, jahr);
         return new Jahresantwort(
-            nachweis, abschluss is null ? null : Abweichung(abschluss, nachweis), Sperrgrund(grundlage, nachweis), Fassungen(grundlage.Buch, person, jahr));
+            nachweis, abschluss is null ? null : Abweichung(abschluss, nachweis), Sperrgrund(grundlage, nachweis), Fassungen(grundlage.Buch, person, jahr),
+            grundlage.Buch.Verjaehrt(person, jahr),
+            abschluss is null && AltGenug(jahr) && nachweis.Einschaetzung.Bedarf is Erklaerungsbedarf.Erklaeren or Erklaerungsbedarf.Unklar);
+    }
+
+    /// <summary>Vermerkt, dass die Person ein altes Jahr für verjährt hält, oder nimmt das zurück. Gerechnet wird wie bisher.</summary>
+    /// <returns>Ein Satz, warum es nicht geht; <c>null</c>, wenn es geklappt hat.</returns>
+    public string? Verjaehre(string person, int jahr, bool verjaehrt)
+    {
+        lock (_sperre)
+        {
+            var grundlage = quelle.Lade();
+            if (!Vorhanden(grundlage).Contains((person, jahr)))
+                return "Dieses Jahr gibt es nicht.";
+            if (verjaehrt && grundlage.Buch.Abschluss(person, jahr) is not null)
+                return "Dieses Jahr ist festgeschrieben.";
+            if (verjaehrt && !AltGenug(jahr))
+                return $"Das Jahr {jahr} kann noch nicht verjährt sein. Das geht frühestens ab 1. Jänner {jahr + Verjaehrungsfrist + 1}.";
+            if (grundlage.Buch.Verjaehrt(person, jahr) is not null != verjaehrt)
+                quelle.Aendere(b => b.Mit(new Verjaehrungseintrag(person, jahr, uhr.GetUtcNow(), verjaehrt)));
+            return null;
+        }
     }
 
     /// <summary>Hält das Ergebnis samt Excel und PDF fest. Danach lässt sich nichts mehr ändern, was es berührt.</summary>
@@ -126,6 +156,8 @@ public sealed class Finanzamt(IGrundlagenquelle quelle, INachweisschreiber schre
         => grundlage.Uebernahme.Vorgaenge.SelectMany(v => Jahressperre.Personen(grundlage, v).Select(p => (p, Steuerregeln.Tag(v.Zeit).Year))).ToHashSet();
 
     private bool Laeuft(int jahr) => jahr >= Steuerregeln.Tag(uhr.GetUtcNow()).Year;
+
+    private bool AltGenug(int jahr) => jahr + Verjaehrungsfrist < Steuerregeln.Tag(uhr.GetUtcNow()).Year;
 
     private string? Sperrgrund(Grundlage grundlage, Nachweis nachweis)
         => grundlage.Buch.Abschluss(nachweis.Person, nachweis.Jahr) is not null ? "Dieses Jahr ist schon festgeschrieben."

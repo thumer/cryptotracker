@@ -121,6 +121,7 @@ export const speichereZuordnung = (id: string, eingabe: Zuordnungseingabe) => se
 export const loescheZuordnung = (id: string) => sende('DELETE', zuordnungPfad(id)).then(danachNeu)
 export const schreibeFest = (person: string, jahr: number) => sende('PUT', `${jahrPfad(person, jahr)}/abschluss`).then(danachNeu)
 export const oeffneJahr = (person: string, jahr: number, grund: string) => sende('POST', `${jahrPfad(person, jahr)}/oeffnen`, { grund }).then(danachNeu)
+export const setzeVerjaehrt = (person: string, jahr: number, verjaehrt: boolean) => sende('PUT', `${jahrPfad(person, jahr)}/verjaehrung`, { verjaehrt }).then(danachNeu)
 export const merkePlan = (auftrag: Planauftrag, notiz: string) => sende('POST', '/planung/vormerkungen', { auftrag, notiz }).then(danachNeu)
 export const verwerfePlan = (id: string) => sende('DELETE', `/planung/vormerkungen/${id}`).then(danachNeu)
 export const nimmSchluessel = (pem: string) => sende('PUT', '/sicherung/schluessel', { pem }).then(danachNeu)
