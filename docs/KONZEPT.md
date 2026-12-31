@@ -123,6 +123,7 @@ Gezeigt wird immer nur der Anteil, der zu diesem Bestand oder Verkauf gehört, n
 - Beim Festschreiben entstehen Excel und PDF. Sie werden abgelegt und danach nie mehr geändert; heruntergeladen wird immer genau diese Datei. Zu jeder Datei ist ihr SHA-256 gespeichert. Stimmt er nicht mehr, gibt die Anwendung sie nicht heraus.
 - Danach lehnt der Server jede Zuordnung ab, die in dem Jahr liegt oder an ihm etwas ändern würde, auch eine frühere. Spätere Vorgänge bleiben frei.
 - Nicht festschreiben lassen sich das laufende Jahr und ein Jahr, in dem ein nötiger Tageskurs fehlt.
+- Ein altes Jahr, das zu erklären wäre, lässt sich als **verjährt** vermerken, frühestens fünf Jahre nach seinem Ende. Es gilt dann nicht mehr als offene Aufgabe. Die Beträge bleiben gleich, der Vermerk lässt sich zurücknehmen. Ob es wirklich verjährt ist, entscheidet die Person.
 - Zum Berichtigen lässt sich ein Jahr mit einem Grund wieder öffnen. Die alte Fassung bleibt erhalten; das nächste Festschreiben ergibt die nächste Fassung.
 - Kommen nachträglich Daten dazu, die das Jahr verändern, bleibt die Fassung gültig und die Seite meldet die Abweichung. Erkannt wird das an einer Prüfsumme über das Ergebnis und alle Bewegungen der Person bis zum Jahresende.
 
@@ -151,7 +152,7 @@ Alles liegt als benannte Dateien in der Datenbank (`core.Dateien`). Jedes Speich
 |---|---|
 | `daten.json`, `entscheidungen.json` | Übernommene Rohdaten und Entscheidungen; werden nie geändert |
 | `importe.json`, `importe/` | Alles Eingelesene und die unveränderten Originale |
-| `zuordnungen.json` | Eigene Zuordnungen, gemerkte Planungen, festgeschriebene Jahre |
+| `zuordnungen.json` | Eigene Zuordnungen, gemerkte Planungen, festgeschriebene und verjährte Jahre |
 | `finanzamt/` | Festgeschriebene Nachweise |
 | `kurse.json` | Tageskurse |
 

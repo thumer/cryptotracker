@@ -5,6 +5,8 @@ namespace CryptoTracker.Api.Controllers;
 
 public sealed record Oeffnungseingabe(string? Grund);
 
+public sealed record Verjaehrungseingabe(bool Verjaehrt);
+
 /// <summary>Je Person und Jahr das Ergebnis, der Nachweis und das Festschreiben.</summary>
 [ApiController]
 [Route("api/finanzamt")]
@@ -42,6 +44,10 @@ public sealed class FinanzamtController(Finanzamt finanzamt) : ControllerBase
     /// <summary>Öffnet das Jahr zum Berichtigen; die bisherige Fassung bleibt.</summary>
     [HttpPost("{person}/{jahr:int}/oeffnen", Name = "ReopenJahr")]
     public IActionResult Reopen(string person, int jahr, Oeffnungseingabe eingabe) => Antwort(finanzamt.Oeffne(person, jahr, eingabe.Grund));
+
+    /// <summary>Vermerkt ein altes Jahr als verjährt oder nimmt den Vermerk zurück.</summary>
+    [HttpPut("{person}/{jahr:int}/verjaehrung", Name = "SetVerjaehrung")]
+    public IActionResult SetVerjaehrung(string person, int jahr, Verjaehrungseingabe eingabe) => Antwort(finanzamt.Verjaehre(person, jahr, eingabe.Verjaehrt));
 
     private IActionResult Antwort(string? fehler) => fehler is null ? NoContent() : Problem(title: fehler, statusCode: 400);
 }
