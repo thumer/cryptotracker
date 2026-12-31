@@ -35,7 +35,10 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
             zeilen.Remove(ab.Id);
             zeilen.Remove(zu.Id);
             vorgaenge.Add(new Tausch(TransaktionId(ab.Id), ab.Zeit, ab.Wallet, ab.Symbol, ab.Menge, zu.Symbol, zu.Netto,
-                u.GleicherCoin ? null : Marktwert(ab.Zeit, ab.Symbol, ab.Menge, zu.Symbol, zu.Netto)) { Umstellung = u.GleicherCoin });
+                u.GleicherCoin ? null : Marktwert(ab.Zeit, ab.Symbol, ab.Menge, zu.Symbol, zu.Netto))
+            {
+                Umstellung = u.GleicherCoin, AbgangNummer = ab.TransactionId, ZugangNummer = zu.TransactionId
+            });
         }
 
         foreach (var (id, wallet) in entscheidungen.Gegenwallet)
@@ -43,8 +46,8 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
             if (!zeilen.Remove(id, out var t))
                 continue;
             vorgaenge.Add(t.Eingang
-                ? new Transfer(TransaktionId(id), t.Zeit, wallet, t.Symbol, t.Netto, t.Wallet, t.Netto) { Notiz = t.Kommentar }
-                : new Transfer(TransaktionId(id), t.Zeit, t.Wallet, t.Symbol, t.Menge, wallet, t.Netto) { Notiz = t.Kommentar });
+                ? new Transfer(TransaktionId(id), t.Zeit, wallet, t.Symbol, t.Netto, t.Wallet, t.Netto) { Notiz = t.Kommentar, ZugangNummer = t.TransactionId }
+                : new Transfer(TransaktionId(id), t.Zeit, t.Wallet, t.Symbol, t.Menge, wallet, t.Netto) { Notiz = t.Kommentar, AbgangNummer = t.TransactionId });
         }
 
         var verknuepfungen = Verknuepfer.Verknuepfe(zeilen.Values.Where(z => Einstufung(z) is null).ToList());
@@ -55,7 +58,7 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
             var angekommen = entscheidungen.GebuehrDoppelt.Contains(zu!.Wallet) ? ab!.Netto : zu.Netto;
             vorgaenge.Add(new Transfer(TransaktionId(ab!.Id), ab.Zeit, ab.Wallet, ab.Symbol, ab.Menge, zu.Wallet, angekommen)
             {
-                Notiz = ab.Kommentar, Treuhand = entscheidungen.Treuhand.Contains(ab.Id)
+                Notiz = ab.Kommentar, Treuhand = entscheidungen.Treuhand.Contains(ab.Id), AbgangNummer = ab.TransactionId, ZugangNummer = zu.TransactionId
             });
         }
 
@@ -114,7 +117,7 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
             _ => ZugangArt.Unbelegt
         };
         var wert = art == ZugangArt.LaufendeEinkunft ? kurs(t.Symbol, Steuerregeln.Tag(t.Zeit)) * t.Netto : null;
-        return new Zugang(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Netto, art, wert) { Notiz = t.Kommentar };
+        return new Zugang(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Netto, art, wert) { Notiz = t.Kommentar, ZugangNummer = t.TransactionId };
     }
 
     private Vorgang AusAbgang(Transaktionszeile t, Einstufung? einstufung)
@@ -122,7 +125,7 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
         if (einstufung == Uebernahme.Einstufung.Zahlung)
             return new Verkauf(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Menge, kurs(t.Symbol, Steuerregeln.Tag(t.Zeit)) * t.Netto)
             {
-                Zahlung = true, Notiz = t.Kommentar
+                Zahlung = true, Notiz = t.Kommentar, AbgangNummer = t.TransactionId
             };
 
         var art = einstufung switch
@@ -132,7 +135,7 @@ public sealed class Uebernehmer(Entscheidungen entscheidungen, Func<string, Date
             Uebernahme.Einstufung.Gebuehr => AbgangArt.Gebuehr,
             _ => AbgangArt.Unbekannt
         };
-        return new Abgang(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Menge, art) { Notiz = t.Kommentar };
+        return new Abgang(TransaktionId(t.Id), t.Zeit, t.Wallet, t.Symbol, t.Menge, art) { Notiz = t.Kommentar, AbgangNummer = t.TransactionId };
     }
 
     private Einstufung? Einstufung(Transaktionszeile t)

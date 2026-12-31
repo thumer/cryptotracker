@@ -63,7 +63,7 @@ Ist ein erfasster Verkauf größer als der Neubestand, sind die Coins schon weg.
 
 ## Seiten
 
-1. **Bestand** – je Person zwei Töpfe mit Wert, Anschaffungskosten und möglicher Steuer; darunter Coins und Wallets.
+1. **Bestand** – je Person zwei Töpfe mit Wert, Anschaffungskosten und möglicher Steuer; darunter die Bestände, wahlweise nach Coin oder nach Börse/Wallet gruppiert.
 2. **Herkunft** – der Weg eines Bestands als Flussbild vom Euro bis zum heutigen Wallet. Ein Klick auf einen Abschnitt öffnet die Buchungen dahinter.
 3. **Vorgänge** – alle Käufe, Tausche, Transfers und Verkäufe mit ihrer Zuordnung.
 4. **Verkauf planen** – Coin, Menge und Topf wählen, Steuer sehen, vormerken.
@@ -72,6 +72,25 @@ Ist ein erfasster Verkauf größer als der Neubestand, sind die Coins schon weg.
 7. **Einlesen** – neue Bewegungen aus Dateien oder direkt von Binance.
 8. **Sicherung** – Abholen durch die NAS, Daten einspielen; nur für Administratoren.
 9. **Mein Zugang** und **Zugänge** – Passwort, Passkeys, zweiter Faktor; wer sich anmelden darf.
+
+### Link zur Blockchain
+
+Hat ein Vorgang eine Transaktionsnummer, führt seine Seite mit einem Klick zur echten Überweisung im Blockexplorer. Dort sieht man, wie die Coins wirklich geflossen sind; Menge und Zeit aus den eigenen Daten stehen zum Vergleich daneben. Unter „Vorgänge“ zeigt ein Zeichen, wo es einen Link gibt, und ein Filter zeigt nur diese.
+
+| Coin | Explorer |
+|---|---|
+| BTC | mempool.space |
+| LTC | litecoinspace.org |
+| ETH, USDT, USDC, BUSD | etherscan.io; liegt die Nummer in einem anderen Netz, nennt Etherscan es und verlinkt dorthin |
+| BNB | blockscan.com, sucht in allen Netzen dieser Art |
+| DASH | insight.dash.org |
+| XRP | livenet.xrpl.org |
+| IOTA | archive.explorer.iota.org, das Archiv der beiden alten Netze |
+
+- Die Regel steht in `Blockexplorer`: feste Adressen, und die Nummer muss als Ganzes das Format des Coins haben. Interne Nummern einer Börse ergeben keinen Link.
+- Haben Abgang und Zugang verschiedene Nummern, gibt es zwei Links und einen Hinweis: Bei einer direkten Überweisung wäre es dieselbe.
+- Die Anwendung ruft den Explorer nie selbst ab. Erst wer klickt, zeigt ihm, welche Transaktion ihn interessiert.
+- Adressen und Netz sind nicht gespeichert; dazu gibt es deshalb keine Links.
 
 ### Das Flussbild
 

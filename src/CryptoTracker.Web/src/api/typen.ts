@@ -97,6 +97,14 @@ export type Vorgangsart =
 /** Warum es bei einem Abgang nichts zu wählen gibt. */
 export type OhneWahl = 'AllesWeg' | 'EinZugang' | 'NichtsErfasst'
 
+/** Eine Überweisung auf der Seite eines Blockexplorers. */
+export interface Kettenlink {
+  explorer: string
+  adresse: string
+  /** Nur wenn Abgang und Zugang verschiedene Nummern haben. */
+  seite: 'Abgang' | 'Zugang' | null
+}
+
 export interface Vorgangszeile {
   id: string
   zeit: string
@@ -121,6 +129,9 @@ export interface Vorgangszeile {
   ohneWahl: OhneWahl | null
   /** Die Person hat die Coins selbst gewählt oder bestätigt. */
   festgelegt: boolean
+  links: Kettenlink[]
+  /** Statt einer Nummer aus der Blockchain steht nur eine interne Angabe der Börse da. */
+  nurIntern: boolean
 }
 
 export interface Ergebnisteil {

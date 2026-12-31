@@ -8,6 +8,7 @@ import { Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter, Zahl } from
 import { datum, euro, menge } from '../ui/format.ts'
 import { artText, ohneWahlText } from '../vorgaenge/texte.ts'
 import { MengenText } from '../vorgaenge/VorgaengeSeite.tsx'
+import { Blockchain } from './Blockchain.tsx'
 import { Flussbild } from './Flussbild.tsx'
 import { Schritte } from './Schritte.tsx'
 
@@ -87,12 +88,13 @@ export function VorgangSeite() {
           {vorgang.gewinn !== null ? <Zahl titel={vorgang.gewinn < 0 ? 'Steuerlicher Verlust' : 'Steuerlicher Gewinn'} wert={euro(vorgang.gewinn)} /> : null}
         </>
       }
+      vorher={<Blockchain vorgang={vorgang} />}
       dazu={teile.length > 0 ? <Teile teile={teile} symbol={vorgang.vonSymbol ?? ''} /> : null}
     />
   )
 }
 
-function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, dazu }: { herkunft: Herkunft; zurueck: string; knopf: ReactNode; titel: ReactNode; unter: ReactNode; zahlen: ReactNode; dazu?: ReactNode }) {
+function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, vorher, dazu }: { herkunft: Herkunft; zurueck: string; knopf: ReactNode; titel: ReactNode; unter: ReactNode; zahlen: ReactNode; vorher?: ReactNode; dazu?: ReactNode }) {
   const router = useRouter()
   const kannZurueck = useCanGoBack()
   // Am Handy ist die Liste leichter zu lesen als ein breites Bild.
@@ -117,6 +119,7 @@ function Aufbau({ herkunft, zurueck, knopf, titel, unter, zahlen, dazu }: { herk
       </div>
       <dl className="grid grid-cols-2 gap-x-10 gap-y-4 sm:flex sm:flex-wrap">{zahlen}</dl>
       <p className="max-w-3xl text-lg">{herkunft.saetze.join(' ')}</p>
+      {vorher}
       {herkunft.bild.faeden.length > 0 ? (
         <section aria-label="Weg der Coins" className="grid grid-cols-1 gap-3">
           <Umschalter titel="Darstellung" wert={ansicht} onWahl={setAnsicht} wahl={[{ wert: 'bild', text: 'Bild' }, { wert: 'schritte', text: 'Schritt für Schritt' }]} />

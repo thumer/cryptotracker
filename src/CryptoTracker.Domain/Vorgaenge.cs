@@ -15,6 +15,12 @@ public sealed record Wallet(string Name, string Person, Topf? Vorrang = null);
 public abstract record Vorgang(string Id, DateTimeOffset Zeit)
 {
     public string? Notiz { get; init; }
+
+    /// <summary>Transaktionsnummer laut Import, wo die Coins weggingen. Gerechnet wird damit nichts.</summary>
+    public string? AbgangNummer { get; init; }
+
+    /// <summary>Transaktionsnummer laut Import, wo die Coins ankamen; bei einer direkten Überweisung dieselbe.</summary>
+    public string? ZugangNummer { get; init; }
 }
 
 /// <summary>Kauf mit Euro. Die Kosten enthalten die Kaufgebühr.</summary>

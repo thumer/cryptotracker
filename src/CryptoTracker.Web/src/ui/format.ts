@@ -4,6 +4,7 @@ const genau = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 8 })
 const kurzGross = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
 const kurzKlein = new Intl.NumberFormat('de-DE', { maximumSignificantDigits: 4 })
 const zeitpunkt = new Intl.DateTimeFormat('de-AT', { dateStyle: 'medium', timeStyle: 'short' })
+const utc = new Intl.DateTimeFormat('de-AT', { timeStyle: 'short', timeZone: 'UTC' })
 
 const minus = (text: string) => text.replace('-', '−')
 
@@ -22,6 +23,9 @@ export function datum(tag: string): string {
 }
 
 export const datumUhrzeit = (zeit: string) => zeitpunkt.format(new Date(zeit))
+
+/** Blockexplorer rechnen oft in UTC. */
+export const uhrzeitUtc = (zeit: string) => utc.format(new Date(zeit))
 
 export const zeitraum = (von: string, bis: string) => (von === bis ? datum(von) : `${datum(von)} – ${datum(bis)}`)
 

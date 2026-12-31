@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight, Download, ListChecks } from 'lucide-react'
+import { ArrowRight, ChevronRight, Download, Link2, ListChecks } from 'lucide-react'
 import { useMemo } from 'react'
 import { vorgaengeAbfrage } from '../api/abfragen.ts'
 import type { Vorgangszeile } from '../api/typen.ts'
@@ -45,6 +45,10 @@ export function VorgaengeSeite() {
           <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={suche.waehlbar ?? false} onChange={(e) => setze({ waehlbar: e.target.checked || undefined })} />
           Nur Vorgänge, bei denen ich die Coins wählen kann
         </label>
+        <label className="-mt-3 flex min-h-11 w-fit cursor-pointer items-center gap-2.5">
+          <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={suche.blockchain ?? false} onChange={(e) => setze({ blockchain: e.target.checked || undefined })} />
+          Nur Vorgänge mit Link zur Blockchain
+        </label>
       </div>
       <p role="status" className="text-sm text-ink-muted">{anzahl(zeilen.length, 'Vorgang', 'Vorgänge')}</p>
       {jeJahr.length === 0 ? <p>Dazu gibt es keinen Vorgang. Mit „Alles“ erscheinen auch Gebühren und kostenlose Zugänge.</p> : null}
@@ -82,6 +86,12 @@ function Zeile({ zeile }: { zeile: Vorgangszeile }) {
         <span className="min-w-0 text-[0.9375rem] text-ink-muted max-md:order-4 max-md:col-span-2 max-md:text-sm">
           {zeile.person}: {zeile.walletname}
           {zeile.nachWalletname ? ` → ${zeile.nachPerson === zeile.person ? '' : `${zeile.nachPerson}: `}${zeile.nachWalletname}` : null}
+          {zeile.links.length > 0 ? (
+            <span title="Mit Link zur Blockchain">
+              <Link2 aria-hidden="true" className="ml-1.5 inline size-4 text-ink-faint" />
+              <span className="sr-only">, mit Link zur Blockchain</span>
+            </span>
+          ) : null}
           {zeile.waehlbar ? (
             <span className="flex items-center gap-1.5 text-sm text-accent">
               <ListChecks aria-hidden="true" className="size-4 shrink-0" />
