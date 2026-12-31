@@ -109,6 +109,17 @@ public sealed class AssistentTests
     }
 
     [Fact]
+    public async Task Verbindungstest_GehtDenGanzenWegOhneDaten()
+    {
+        var modell = new Modell((verlauf, werkzeuge) => verlauf[^1] is Werkzeugergebnis w ? Text(w.Ergebnis)
+            : new Modellantwort(null, [new Werkzeugaufruf("1", "bestand_lesen", "{}"), new Werkzeugaufruf("2", werkzeuge[0].Name, "{}")], [], Tokens.Keine));
+
+        (await Dienst(modell).PruefeVerbindungAsync(default)).Should().Be("Das Sprachmodell antwortet und kann nachsehen.");
+        modell.Anfragen[1].OfType<Werkzeugergebnis>().Select(w => w.Ergebnis).Should().Equal("Beim Verbindungstest gesperrt.", "Marille");
+        _daten.Assistentbuch().Gespraeche.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Werkzeuge_GebenNieTransaktionsnummernAdressenOderNotizenHeraus()
     {
         foreach (var w in Werkzeuge().Alle())
