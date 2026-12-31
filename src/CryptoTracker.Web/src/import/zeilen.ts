@@ -11,6 +11,13 @@ export function umgeschaltet(auswahl: ReadonlySet<number>, nummern: readonly num
   return neu
 }
 
+/** Vom ersten bis zum letzten Eintrag; ohne Einträge bleibt beides leer. */
+export function vonBis(zeilen: readonly Vorschauzeile[]): { von: string; bis: string } {
+  // Der Tag in Österreich, so wie er auch in der Liste steht.
+  const tage = zeilen.map((z) => new Date(z.zeit).toLocaleDateString('sv-SE', { timeZone: 'Europe/Vienna' })).sort()
+  return { von: tage[0] ?? '', bis: tage.at(-1) ?? '' }
+}
+
 /** Zusammen, was denselben Grund hat; das Häufigste zuerst. */
 export function nachGrund(zeilen: readonly Vorschauzeile[]): [string, number][] {
   const gruende = new Map<string, number>()

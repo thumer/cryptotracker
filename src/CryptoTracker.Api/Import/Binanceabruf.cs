@@ -1,5 +1,6 @@
 using CryptoTracker.Application;
 using CryptoTracker.Application.Import;
+using CryptoTracker.Domain;
 using CryptoTracker.Infrastructure.Import;
 
 namespace CryptoTracker.Api.Import;
@@ -9,6 +10,9 @@ namespace CryptoTracker.Api.Import;
 public sealed record Abruflauf(string Wallet, string Schritt, int Fertig, int Gesamt, Importvorschau? Vorschau, string? Fehler)
 {
     public bool Laeuft => Vorschau is null && Fehler is null;
+
+    /// <summary>Der abgefragte Zeitraum, sobald der Abruf fertig ist.</summary>
+    public Zeitraum? Zeitraum { get; init; }
 }
 
 /// <summary>Holt die Bewegungen eines Binance-Kontos im Hintergrund. Gespeichert wird danach wie bei einer Datei erst nach der Vorschau.</summary>
@@ -91,7 +95,10 @@ public sealed class Binanceabruf(
             var abruf = await konto.LiesAsync(ab, coins, new Weitergabe(s => Lauf = new Abruflauf(wallet, s.Schritt, s.Fertig, s.Gesamt, null, null)), abbruch);
             Lauf = new Abruflauf(wallet, "Fertig", 1, 1, import.Pruefe(
                 wallet, [new Gelesen("Binance", "Binance", "direkter Abruf", 1, abruf.Funde)],
-                [new Abzugsdatei($"binance-{uhr.GetUtcNow():yyyy-MM-dd-HHmm}.json", abruf.Original)], abruf.Kontostand), null);
+                [new Abzugsdatei($"binance-{uhr.GetUtcNow():yyyy-MM-dd-HHmm}.json", abruf.Original)], abruf.Kontostand), null)
+            {
+                Zeitraum = new Zeitraum(Steuerregeln.Tag(ab), Steuerregeln.Tag(uhr.GetUtcNow()))
+            };
         }
         catch (Exception e) when (e is Binancefehler or Importablehnung)
         {

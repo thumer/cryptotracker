@@ -1,10 +1,12 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import type { Topf } from '../api/typen.ts'
+import { AssistentSeite } from '../assistent/AssistentSeite.tsx'
 import { BestandSeite } from '../bestand/BestandSeite.tsx'
 import { FinanzamtSeite } from '../finanzamt/FinanzamtSeite.tsx'
 import { JahrSeite } from '../finanzamt/JahrSeite.tsx'
 import { BestandHerkunftSeite, VorgangSeite } from '../herkunft/HerkunftSeiten.tsx'
 import { ImportSeite } from '../import/ImportSeite.tsx'
+import { ZeitraeumeSeite } from '../import/ZeitraeumeSeite.tsx'
 import { AccountPage } from '../konto/pages/AccountPage.tsx'
 import { UsersPage } from '../konto/pages/UsersPage.tsx'
 import { KlaerungSeite } from '../klaerung/KlaerungSeite.tsx'
@@ -18,6 +20,7 @@ import { Rahmen } from './Rahmen.tsx'
 const text = (wert: unknown) => (typeof wert === 'string' && wert !== '' ? wert : typeof wert === 'number' ? String(wert) : undefined)
 
 export interface Vorgangssuche {
+  waehlbar?: true
   person?: string
   art?: Filterart
   coin?: string
@@ -52,6 +55,7 @@ const vorgaenge = createRoute({
     art: filterarten.find((a) => a === suche['art']),
     coin: text(suche['coin']),
     jahr: text(suche['jahr']),
+    waehlbar: suche['waehlbar'] === true || undefined,
   }),
   component: VorgaengeSeite,
 })
@@ -82,7 +86,21 @@ const importieren = createRoute({
   component: ImportSeite,
 })
 
-export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, meinZugang, zugaenge]), scrollRestoration: true })
+const zeitraeume = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/zeitraeume',
+  validateSearch: (suche: Record<string, unknown>): { person?: string } => ({ person: text(suche['person']) }),
+  component: ZeitraeumeSeite,
+})
+
+const assistent = createRoute({
+  getParentRoute: () => wurzel,
+  path: '/assistent',
+  validateSearch: (suche: Record<string, unknown>): { gespraech?: string } => ({ gespraech: text(suche['gespraech']) }),
+  component: AssistentSeite,
+})
+
+export const router = createRouter({ routeTree: wurzel.addChildren([bestand, herkunft, vorgaenge, vorgang, zuordnen, planen, finanzamt, jahr, klaerung, sicherung, importieren, zeitraeume, assistent, meinZugang, zugaenge]), scrollRestoration: true })
 
 declare module '@tanstack/react-router' {
   interface Register {

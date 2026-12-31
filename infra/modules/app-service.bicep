@@ -19,6 +19,11 @@ param keyVaultEndpoint string
 param emailEndpoint string
 param emailSender string
 
+@description('Azure OpenAI endpoint of the assistant; empty: the application says that the assistant is not set up.')
+param assistantEndpoint string
+
+param assistantDeployment string
+
 @description('E-mail address of the first administrator; the account is created at startup if missing.')
 param initialAdminEmail string
 
@@ -95,6 +100,14 @@ resource app 'Microsoft.Web/sites@2023-12-01' = {
         {
           name: 'Email__Sender'
           value: emailSender
+        }
+        {
+          name: 'Assistent__Endpoint'
+          value: assistantEndpoint
+        }
+        {
+          name: 'Assistent__Deployment'
+          value: assistantDeployment
         }
         {
           name: 'TZ'

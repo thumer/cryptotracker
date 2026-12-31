@@ -84,8 +84,10 @@ Für den Umzug vom eigenen Rechner und für den Ernstfall. Das geht nur, solange
 1. Den Ordner packen. Das Werkzeug rechnet dabei jedes Jahr nach:
 
    ```powershell
-   dotnet run --project tools/CryptoTracker.Sicherung -- packen .lokal "$HOME\Desktop\cryptotracker.zip"
+   dotnet run --project tools/CryptoTracker.Sicherung -- packen .lokal "<Ordner>\cryptotracker.zip"
    ```
+
+   Nicht auf den Desktop oder in einen Ordner legen, den OneDrive abgleicht.
 
 2. In der Anwendung unter **Sicherung** bei „Daten einspielen“ auswählen. Sie rechnet noch einmal nach und übernimmt alles oder nichts.
 3. Die ZIP-Datei löschen, auch aus dem Papierkorb: **Sie ist nicht verschlüsselt.**

@@ -68,13 +68,15 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
         return vorschau;
     }
 
-    public async Task<Importergebnis> SpeichereAsync(string id, IReadOnlyCollection<int> nummern, CancellationToken abbruch)
+    /// <param name="vollstaendig">Aus diesem Zeitraum enthalten die Dateien laut Angabe der Person alles.</param>
+    public async Task<Importergebnis> SpeichereAsync(string id, IReadOnlyCollection<int> nummern, CancellationToken abbruch, Zeitraum? vollstaendig = null)
     {
         var offen = _offen.FirstOrDefault(o => o.Vorschau.Id == id)
             ?? throw new Importablehnung("Diese Vorschau gibt es nicht mehr. Bitte die Dateien noch einmal einlesen.");
         var gewaehlt = offen.Vorschau.Zeilen.Where(z => nummern.Contains(z.Nr) && (z.Zustand is Zeilenzustand.Neu or Zeilenzustand.Pruefen)).ToList();
         if (gewaehlt.Count == 0)
             throw new Importablehnung("Es ist keine Zeile ausgewählt.");
+        var zeitraum = vollstaendig is { } v ? Angabe(offen.Vorschau.Wallet, v, id) : null;
 
         var vorher = quelle.Lade();
         var lauf = Lauf(id, offen.Vorschau.Wallet, offen.Quelle, offen.Dateien, gewaehlt.Select(z => z.Fund));
@@ -82,7 +84,7 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
             throw new Importablehnung(sperre);
 
         ablage.Aendere(buch => buch.NaechsteId == offen.Stand
-            ? buch.Mit(lauf)
+            ? zeitraum is null ? buch.Mit(lauf) : buch.Mit(lauf).Mit(zeitraum)
             : throw new Importablehnung("Inzwischen wurde etwas anderes eingelesen. Bitte die Vorschau neu erstellen."), offen.Originale);
 
         var fehlen = await HoleKurseAsync(vorher.FehlendeKurse, abbruch);
@@ -98,6 +100,38 @@ public sealed class Importdienst(IGrundlagenquelle quelle, IImportablage ablage,
             throw new Importablehnung("Diesen Import gibt es nicht mehr.");
         Aendere(b => b.Ohne(importId));
     }
+
+    public Abdeckung Abdeckung() => Zeitraeume.Uebersicht(quelle.Lade().Entscheidungen, ablage.Zeilen(), ablage.Importbuch(), Heute);
+
+    /// <summary>Merkt sich, dass aus diesem Zeitraum alles da ist; an den Zeilen ändert das nichts.</summary>
+    public void MerkeZeitraum(string wallet, Zeitraum zeitraum)
+    {
+        PruefeWallet(wallet);
+        var angabe = Angabe(wallet, zeitraum, null);
+        ablage.Aendere(b => b.Mit(angabe));
+    }
+
+    public void EntferneZeitraum(string id) => ablage.Aendere(b => b.OhneZeitraum(id));
+
+    public void SetzeListe(string wallet, bool vorhanden)
+    {
+        PruefeWallet(wallet);
+        ablage.Aendere(b => b.MitListe(wallet, vorhanden));
+    }
+
+    private DateOnly Heute => Steuerregeln.Tag(uhr.GetUtcNow());
+
+    private void PruefeWallet(string wallet)
+    {
+        if (quelle.Lade().Entscheidungen.Wallets.All(w => w.Name != wallet))
+            throw new Importablehnung("Dieses Wallet gibt es nicht. Bitte die Seite neu laden.");
+    }
+
+    private Zeitraumangabe Angabe(string wallet, Zeitraum z, string? importId)
+        => z.Von > z.Bis ? throw new Importablehnung("Beim Zeitraum liegt das Ende vor dem Anfang.")
+            : z.Bis > Heute ? throw new Importablehnung("Der Zeitraum kann höchstens bis heute reichen.")
+            : z.Von.Year < 2009 ? throw new Importablehnung("Vor 2009 gab es noch keine Coins. Bitte den Anfang des Zeitraums prüfen.")
+            : new Zeitraumangabe(Guid.NewGuid().ToString("n"), wallet, z.Von, z.Bis, importId);
 
     /// <returns>Der interne Name.</returns>
     public string LegeWalletAn(string? anzeige, string? person)

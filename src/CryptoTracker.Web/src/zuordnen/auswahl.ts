@@ -26,17 +26,34 @@ export function fuelle(auswahl: Auswahl, posten: Postenwahl, gesucht: number): A
   return { ...andere, [posten.id]: Math.max(0, Math.min(posten.menge, offen(andere, gesucht))) }
 }
 
-/** Nimmt genau diesen Posten so weit wie möglich und kürzt dafür die anderen, die zuletzt genannten zuerst. */
-export function nurDieser(auswahl: Auswahl, posten: Postenwahl, alle: readonly Postenwahl[], gesucht: number): Auswahl {
-  const neu: Record<string, number> = { [posten.id]: Math.min(posten.menge, gesucht) }
-  let rest = gesucht - neu[posten.id]!
-  for (const p of alle) {
-    if (p.id === posten.id || gleich(rest, 0)) continue
-    const menge = Math.min(auswahl[p.id] ?? 0, rest)
+/** Nimmt diese Posten so weit wie möglich und kürzt dafür die anderen, die zuletzt genannten zuerst. */
+export function nurDiese(auswahl: Auswahl, posten: readonly Postenwahl[], alle: readonly Postenwahl[], gesucht: number): Auswahl {
+  const neu: Record<string, number> = {}
+  let rest = gesucht
+  const nimm = (p: Postenwahl, hoechstens: number) => {
+    const menge = gleich(rest, 0) ? 0 : Math.min(hoechstens, rest)
     if (menge > 0) neu[p.id] = menge
     rest -= menge
   }
+  for (const p of posten) nimm(p, p.menge)
+  for (const p of alle) if (!posten.includes(p)) nimm(p, auswahl[p.id] ?? 0)
   return neu
+}
+
+/** Posten derselben Börse, an der alles begann, die größte Menge zuerst. */
+export function jeBoerse(posten: readonly Postenwahl[]): { name: string; menge: number; posten: Postenwahl[] }[] {
+  const namen = [...new Set(posten.map((p) => p.herkunft.walletname))]
+  return namen
+    .map((name) => ({ name, posten: posten.filter((p) => p.herkunft.walletname === name) }))
+    .map((g) => ({ ...g, menge: g.posten.reduce((s, p) => s + p.menge, 0) }))
+    .sort((a, b) => b.menge - a.menge)
+}
+
+/** Aus diesen Posten geht schon alles, was gehen kann. */
+export function ausgeschoepft(auswahl: Auswahl, posten: readonly Postenwahl[], gesucht: number): boolean {
+  const gewaehlt = posten.reduce((s, p) => s + (auswahl[p.id] ?? 0), 0)
+  const moeglich = Math.min(gesucht, posten.reduce((s, p) => s + p.menge, 0))
+  return gewaehlt > 0 && (gewaehlt >= moeglich || gleich(gewaehlt, moeglich))
 }
 
 /** Ob zwei Auswahlen dieselben Coins meinen. */

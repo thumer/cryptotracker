@@ -94,6 +94,9 @@ export type Vorgangsart =
   | 'Kauf' | 'Verkauf' | 'Zahlung' | 'Tausch' | 'Umstellung' | 'Transfer' | 'Uebergabe' | 'Zugang' | 'LaufendeEinkunft'
   | 'Unbelegt' | 'Gebuehr' | 'Geschenk' | 'Verloren' | 'Unbekannt' | 'Fehltausch'
 
+/** Warum es bei einem Abgang nichts zu wählen gibt. */
+export type OhneWahl = 'AllesWeg' | 'EinZugang' | 'NichtsErfasst'
+
 export interface Vorgangszeile {
   id: string
   zeit: string
@@ -114,6 +117,8 @@ export interface Vorgangszeile {
   notiz: string | null
   /** Es waren mehrere Posten da; welche davon gehen, lässt sich ändern. */
   waehlbar: boolean
+  /** `null`, wenn es etwas zu wählen gibt oder nichts weggeht. */
+  ohneWahl: OhneWahl | null
   /** Die Person hat die Coins selbst gewählt oder bestätigt. */
   festgelegt: boolean
 }
@@ -402,6 +407,33 @@ export interface Importuebersicht {
   importe: Importeintrag[]
 }
 
+export interface Zeitraum {
+  von: string
+  bis: string
+}
+
+export interface Luecke extends Zeitraum {
+  eintraege: number
+}
+
+export interface Walletabdeckung {
+  wallet: string
+  anzeige: string
+  person: string
+  beginn: string | null
+  ohneListe: boolean
+  vollstaendig: Zeitraum[]
+  luecken: Luecke[]
+  monate: { monat: string; eintraege: number }[]
+  angaben: (Zeitraum & { id: string; importId: string | null })[]
+}
+
+export interface Abdeckung {
+  beginn: string | null
+  heute: string
+  wallets: Walletabdeckung[]
+}
+
 export type Zeilenzustand = 'Neu' | 'Vorhanden' | 'Pruefen' | 'Ausgelassen'
 
 export interface Fund {
@@ -437,5 +469,27 @@ export interface Importergebnis {
 export interface Binancelage {
   schluesselSeit: string | null
   ab: string
-  lauf: { wallet: string; schritt: string; fertig: number; gesamt: number; vorschau: Importvorschau | null; fehler: string | null; laeuft: boolean } | null
+  lauf: { wallet: string; schritt: string; fertig: number; gesamt: number; vorschau: Importvorschau | null; fehler: string | null; laeuft: boolean; zeitraum: Zeitraum | null } | null
+}
+
+export interface Nachricht {
+  vonPerson: boolean
+  text: string
+  zeit: string
+  schritte: string[]
+}
+
+export interface Gespraech {
+  id: string
+  titel: string
+  zeit: string
+  nachrichten: Nachricht[]
+}
+
+export interface Assistentlage {
+  eingerichtet: boolean
+  modell: string
+  kosten: number
+  limit: number
+  gespraeche: { id: string; titel: string; zeit: string }[]
 }

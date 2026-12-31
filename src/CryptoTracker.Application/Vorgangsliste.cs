@@ -7,16 +7,28 @@ public enum Vorgangsart
     Kauf, Verkauf, Zahlung, Tausch, Umstellung, Transfer, Uebergabe, Zugang, LaufendeEinkunft, Unbelegt, Gebuehr, Geschenk, Verloren, Unbekannt, Fehltausch
 }
 
+/// <summary>Warum sich bei einem Abgang nicht wählen lässt, welche Coins gehen.</summary>
+public enum OhneWahl
+{
+    /// <summary>Alles, was von diesem Coin im Wallet lag, ging weg.</summary>
+    AllesWeg,
+    /// <summary>Alles stammte aus einem einzigen Zugang.</summary>
+    EinZugang,
+    /// <summary>Von diesem Coin war im Wallet nichts erfasst.</summary>
+    NichtsErfasst
+}
+
 /// <summary>Ein Vorgang für die Liste. Links steht, was weggeht, rechts, was ankommt.</summary>
 /// <param name="WertEur">Bezahlt, erlöst oder Marktwert; <c>null</c>, wenn kein Kurs vorliegt oder keiner nötig ist.</param>
 /// <param name="Topf">Woraus entnommen wurde, sonst wohin es kam; <c>null</c> bei beiden Töpfen.</param>
 /// <param name="Steuerpflichtig">Nach § 27b oder als Spekulation zu versteuern oder als Verlust anzusetzen.</param>
 /// <param name="Waehlbar">Es waren mehrere Posten da; welche davon gehen, lässt sich ändern.</param>
+/// <param name="OhneWahl">Warum es bei einem Abgang nichts zu wählen gibt; <c>null</c>, wenn es etwas gibt oder nichts weggeht.</param>
 /// <param name="Festgelegt">Die Person hat die Coins selbst gewählt oder bestätigt.</param>
 public sealed record Vorgangszeile(
     string Id, DateTimeOffset Zeit, DateOnly Tag, Vorgangsart Art, string Person, string? NachPerson, string Walletname, string? NachWalletname,
     string? VonSymbol, decimal? VonMenge, string? NachSymbol, decimal? NachMenge, decimal? WertEur, Topf? Topf, bool Steuerpflichtig, decimal? Gewinn,
-    string? Notiz, bool Waehlbar, bool Festgelegt);
+    string? Notiz, bool Waehlbar, OhneWahl? OhneWahl, bool Festgelegt);
 
 public static class Vorgangsliste
 {
@@ -51,7 +63,7 @@ public static class Vorgangsliste
             toepfe.Count == 1 ? toepfe[0] : null,
             pflichtig.Count > 0,
             pflichtig.Count == 0 || pflichtig.Any(r => r.Gewinn is null) ? null : Steuerregeln.AufCent(pflichtig.Sum(r => r.Gewinn!.Value)),
-            vorgang.Notiz, Zuordnen.Waehlbar(grundlage, vorgang.Id), grundlage.Buch.Gueltig(vorgang.Id) is not null);
+            vorgang.Notiz, Zuordnen.Waehlbar(grundlage, vorgang.Id), Zuordnen.WarumOhneWahl(grundlage, vorgang.Id), grundlage.Buch.Gueltig(vorgang.Id) is not null);
 
         Vorgangszeile In(string wallet) => zeile with { Person = namen.Person(wallet), Walletname = namen.Name(wallet) };
 

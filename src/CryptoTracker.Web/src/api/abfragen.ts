@@ -1,6 +1,6 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 import type {
-  Bestand, Binancelage, Einstufung, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zuordnung, Zuordnungseingabe,
+  Abdeckung, Assistentlage, Bestand, Binancelage, Einstufung, Gespraech, Herkunft, Importergebnis, Importuebersicht, Importvorschau, Jahr, Jahreszeile, Klaerung, Plan, Planauftrag, Sicherung, Stand, Topf, Vorgangszeile, Vormerkungsansicht, Wirkung, Zeitraum, Zuordnung, Zuordnungseingabe,
 } from './typen.ts'
 import { apiErrorFrom } from '../konto/api/client.ts'
 
@@ -93,6 +93,8 @@ export const sicherungAbfrage = queryOptions({ queryKey: ['sicherung'], queryFn:
 
 export const importAbfrage = queryOptions({ queryKey: ['import'], queryFn: ({ signal }) => hole<Importuebersicht>('/import', signal) })
 
+export const zeitraeumeAbfrage = queryOptions({ queryKey: ['import', 'zeitraeume'], queryFn: ({ signal }) => hole<Abdeckung>('/import/zeitraeume', signal) })
+
 const binancePfad = (wallet: string) => `/import/binance/${encodeURIComponent(wallet)}`
 
 /** Fragt öfter nach, solange ein Abruf läuft. */
@@ -140,12 +142,16 @@ export const pruefeDateien = async (wallet: string, dateien: readonly File[]) =>
   for (const datei of dateien) formular.append('dateien', datei, datei.name)
   return (await (await sende('POST', '/import/vorschau', formular)).json()) as Importvorschau
 }
-export const speichereImport = async (id: string, zeilen: readonly number[]) => {
-  const ergebnis = (await (await sende('POST', `/import/vorschau/${id}`, { zeilen })).json()) as Importergebnis
+/** `vollstaendig`: Aus diesem Zeitraum enthalten die Dateien alles. */
+export const speichereImport = async (id: string, zeilen: readonly number[], vollstaendig: Zeitraum | null) => {
+  const ergebnis = (await (await sende('POST', `/import/vorschau/${id}`, { zeilen, vollstaendig })).json()) as Importergebnis
   await danachNeu()
   return ergebnis
 }
 export const verwirfImport = (id: string) => sende('DELETE', `/import/${id}`).then(danachNeu)
+export const merkeZeitraum = (wallet: string, z: Zeitraum) => sende('POST', '/import/zeitraeume', { wallet, ...z }).then(danachNeu)
+export const entferneZeitraum = (id: string) => sende('DELETE', `/import/zeitraeume/${id}`).then(danachNeu)
+export const setzeListe = (wallet: string, vorhanden: boolean) => sende('PUT', `/import/wallets/${encodeURIComponent(wallet)}/liste`, { vorhanden }).then(danachNeu)
 export const holeKurse = async () => {
   const fehlen = (await (await sende('POST', '/import/kurse')).json()) as number
   await danachNeu()
@@ -159,3 +165,18 @@ export const merkeBinance = (wallet: string, schluessel: string, geheimnis: stri
 export const entferneBinance = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/schluessel`).then(binanceNeu(wallet))
 export const starteBinance = (wallet: string, ab: string) => sende('POST', `${binancePfad(wallet)}/abruf`, { ab }).then(binanceNeu(wallet))
 export const brichBinanceAb = (wallet: string) => sende('DELETE', `${binancePfad(wallet)}/abruf`).then(binanceNeu(wallet))
+
+export const assistentAbfrage = queryOptions({ queryKey: ['assistent'], queryFn: ({ signal }) => hole<Assistentlage>('/assistent', signal) })
+export const gespraechAbfrage = (id: string) =>
+  queryOptions({ queryKey: ['assistent', id], queryFn: ({ signal }) => hole<Gespraech>(`/assistent/gespraeche/${encodeURIComponent(id)}`, signal) })
+
+// An den Zahlen ändert der Assistent nichts; neu zu laden ist nur, was zu ihm gehört.
+const assistentNeu = () => queryClient.invalidateQueries({ queryKey: ['assistent'], exact: true })
+export const frageAssistent = async (gespraech: string | undefined, text: string) => {
+  const antwort = (await (await sende('POST', '/assistent/fragen', { gespraech, text })).json()) as Gespraech
+  queryClient.setQueryData(gespraechAbfrage(antwort.id).queryKey, antwort)
+  await assistentNeu()
+  return antwort
+}
+export const loescheGespraech = (id: string) => sende('DELETE', `/assistent/gespraeche/${encodeURIComponent(id)}`).then(assistentNeu)
+export const pruefeAssistent = async () => (await (await sende('POST', '/assistent/verbindung')).json()) as { text: string }

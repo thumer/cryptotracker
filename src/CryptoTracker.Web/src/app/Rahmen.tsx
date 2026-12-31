@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet } from '@tanstack/react-router'
-import { Calculator, CircleHelp, Download, Landmark, List, UserRound, Wallet } from 'lucide-react'
+import { Calculator, CircleHelp, Download, Landmark, List, MessagesSquare, UserRound, Wallet } from 'lucide-react'
 import { klaerungAbfrage, sicherungAbfrage, standAbfrage } from '../api/abfragen.ts'
 import { useSession } from '../konto/auth/session.tsx'
 import { datum, datumUhrzeit } from '../ui/format.ts'
@@ -52,6 +52,10 @@ export function Rahmen() {
           </nav>
           {/* Am Handy steht der Knopf auf den Seiten Bestand und Vorgänge. */}
           <div className="flex gap-1 max-sm:hidden">
+          <Link to="/assistent" className={eintrag} activeOptions={{ includeSearch: false }}>
+            <MessagesSquare aria-hidden="true" className="size-4" />
+            <span className="max-xl:sr-only">Assistent</span>
+          </Link>
           <Link to="/importieren" className={eintrag} activeOptions={{ includeSearch: false }}>
             <Download aria-hidden="true" className="size-4" />
             <span className="max-xl:sr-only">Einlesen</span>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { CircleCheck, FileUp, Undo2 } from 'lucide-react'
+import { CalendarRange, CircleCheck, FileUp, Undo2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { importAbfrage, legeWalletAn, pruefeDateien, verwirfImport } from '../api/abfragen.ts'
 import type { Importeintrag, Importergebnis, Importuebersicht, Importvorschau, Importwallet } from '../api/typen.ts'
@@ -26,6 +26,7 @@ export function ImportSeite() {
       <div>
         <h1>Einlesen</h1>
         <p className="mt-1.5 text-ink-muted">Neue Käufe, Verkäufe und Überweisungen kommen aus einer Datei oder direkt von Binance. Was es schon gibt, wird erkannt. Gespeichert wird erst, wenn du es bestätigst.</p>
+        <Link to="/zeitraeume" className={cx(knopfAussehen(), 'mt-4')}><CalendarRange aria-hidden="true" className="size-4" />Was ist schon eingelesen?</Link>
       </div>
       {abfrage.isPending ? <Laedt /> : abfrage.isError ? <Fehler fehler={abfrage.error} /> : (
         <>
@@ -45,7 +46,7 @@ function Fertig({ ergebnis: e }: { ergebnis: Importergebnis }) {
     <Karte className="grid gap-3 p-4 sm:p-5">
       <p role="status" className="flex items-center gap-2.5 text-lg font-semibold">
         <CircleCheck aria-hidden="true" className="size-6 shrink-0 text-accent" />
-        {anzahl(e.gespeichert, 'Zeile', 'Zeilen')} gespeichert
+        {e.gespeichert === 0 ? 'Zeitraum gemerkt' : `${anzahl(e.gespeichert, 'Zeile', 'Zeilen')} gespeichert`}
       </p>
       {e.einzuordnen > 0 ? <p>Bei {anzahl(e.einzuordnen, 'Bewegung', 'Bewegungen')} ist noch offen, was es war.</p> : null}
       {e.kurseFehlen > 0 ? <p>{anzahl(e.kurseFehlen, 'Tageskurs fehlt', 'Tageskurse fehlen')} noch. Unter „Zu klären“ lassen sie sich nachholen.</p> : null}

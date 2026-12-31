@@ -86,6 +86,50 @@ public sealed class ImportdienstTests : IDisposable
     }
 
     [Fact]
+    public async Task Zeitraum_GiltAuchMitEinemEinzigenEintragUndVerschwindetMitDemImport()
+    {
+        const string wallet = "bert_broker";
+        Walletabdeckung Abdeckung() => _dienst.Abdeckung().Wallets.Single(w => w.Wallet == wallet);
+        var luecke = Abdeckung().Luecken.Should().ContainSingle().Subject;
+        luecke.Von.Should().Be(new DateOnly(2023, 1, 4));
+        luecke.Eintraege.Should().Be(3);
+
+        var vorschau = _dienst.Pruefe(wallet, [Datei(Fund.Tausch(Am(2024, 2, 2), "EUR", 10m, "ADA", 20m, []))], []);
+        var ergebnis = await _dienst.SpeichereAsync(vorschau.Id, Neue(vorschau), default, new Zeitraum(new DateOnly(2024, 1, 1), new DateOnly(2025, 12, 31)));
+
+        Abdeckung().Luecken.Select(l => (l.Von, l.Bis, l.Eintraege)).Should().StartWith((new DateOnly(2023, 1, 4), new DateOnly(2023, 12, 31), 3))
+            .And.HaveCount(2).And.Contain(l => l.Von == new DateOnly(2026, 1, 1) && l.Eintraege == 0);
+
+        _dienst.Verwirf(ergebnis.Id);
+        Abdeckung().Vollstaendig.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Zeitraeume_DieAneinanderAnschliessen_ZaehlenAlsEiner()
+        => Zeitraeume.Vereine([
+            new Zeitraum(new DateOnly(2024, 1, 1), new DateOnly(2024, 12, 31)), new Zeitraum(new DateOnly(2023, 1, 1), new DateOnly(2023, 12, 31)),
+            new Zeitraum(new DateOnly(2023, 5, 1), new DateOnly(2023, 6, 1)), new Zeitraum(new DateOnly(2025, 2, 1), new DateOnly(2025, 3, 1))])
+            .Should().Equal(new Zeitraum(new DateOnly(2023, 1, 1), new DateOnly(2024, 12, 31)), new Zeitraum(new DateOnly(2025, 2, 1), new DateOnly(2025, 3, 1)));
+
+    [Fact]
+    public void Zeitraum_InDerZukunftOderVerkehrt_WirdAbgelehnt()
+    {
+        var heute = DateOnly.FromDateTime(DateTime.UtcNow);
+        FluentActions.Invoking(() => _dienst.MerkeZeitraum(Binance, new Zeitraum(heute, heute.AddDays(3)))).Should().Throw<Importablehnung>().WithMessage("*heute*");
+        FluentActions.Invoking(() => _dienst.MerkeZeitraum(Binance, new Zeitraum(heute, heute.AddDays(-3)))).Should().Throw<Importablehnung>().WithMessage("*vor dem Anfang*");
+        FluentActions.Invoking(() => _dienst.MerkeZeitraum("gibt es nicht", new Zeitraum(heute, heute))).Should().Throw<Importablehnung>();
+    }
+
+    [Fact]
+    public void OhneListe_ZaehltNichtsAlsFehlend()
+    {
+        _dienst.SetzeListe("bert_broker", false);
+        _dienst.Abdeckung().Wallets.Single(w => w.Wallet == "bert_broker").Should().Match<Walletabdeckung>(w => w.OhneListe && w.Luecken.Count == 0);
+        _dienst.SetzeListe("bert_broker", true);
+        _dienst.Abdeckung().Wallets.Single(w => w.Wallet == "bert_broker").Luecken.Should().NotBeEmpty();
+    }
+
+    [Fact]
     public void FalschesWallet_WirdBemerkt()
         => _dienst.Pruefe("bert_marktplatz", [Datei(Fund.Tausch(Am(2024, 11, 22), "SOL", 20m, "EUR", 4600m, []))], []).Hinweise.Should().HaveCount(2)
             .And.Contain(h => h.Contains("kommt von Binance")).And.Contain(h => h.Contains("gibt es schon bei Binance von Anna"));

@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CryptoTracker.Application;
+using CryptoTracker.Application.Assistent;
 using CryptoTracker.Application.Import;
 using CryptoTracker.Domain.Uebernahme;
 using CryptoTracker.Infrastructure.Import;
@@ -10,14 +11,14 @@ using CryptoTracker.Infrastructure.Import;
 namespace CryptoTracker.Infrastructure;
 
 /// <summary>Die eigenen Daten. Gerechnet wird neu, sobald sich etwas daran ändert.</summary>
-public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweisablage, ISicherungsquelle, IImportablage, IBinancezugaenge
+public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweisablage, ISicherungsquelle, IImportablage, IBinancezugaenge, IAssistentablage
 {
     protected const string DatenDatei = "daten.json", EntscheidungenDatei = "entscheidungen.json", KurseDatei = "kurse.json";
     private const string ZuordnungenDatei = "zuordnungen.json", Nachweise = "finanzamt/", ImporteDatei = "importe.json", Originale = "importe/";
-    private const string SicherungDatei = "sicherung.json", BinanceDatei = "binance.json";
+    private const string SicherungDatei = "sicherung.json", BinanceDatei = "binance.json", AssistentDatei = "assistent.json";
 
-    /// <summary>Der Zugang der NAS und die Schlüssel zu Binance. Auf einem neuen System werden sie neu angelegt.</summary>
-    internal static readonly IReadOnlySet<string> Einstellungen = new HashSet<string> { SicherungDatei, BinanceDatei };
+    /// <summary>Der Zugang der NAS, die Schlüssel zu Binance und die Gespräche mit dem Assistenten. Auf einem neuen System beginnen sie neu.</summary>
+    internal static readonly IReadOnlySet<string> Einstellungen = new HashSet<string> { SicherungDatei, BinanceDatei, AssistentDatei };
 
     /// <summary>Woraus gerechnet wird.</summary>
     private static readonly IReadOnlySet<string> Grunddateien = new HashSet<string> { DatenDatei, EntscheidungenDatei, KurseDatei, ZuordnungenDatei, ImporteDatei };
@@ -104,6 +105,18 @@ public class Datenablage(IDateispeicher speicher) : IGrundlagenquelle, INachweis
                 alle[wallet] = zugang with { Geheimnis = Geheimnisschutz.Schuetze(zugang.Geheimnis ?? "") };
             speicher.SchreibeEinstellung(BinanceDatei, alle.Count == 0 ? null : Bytes(alle));
         }
+    }
+
+    public Assistentbuch Assistentbuch()
+    {
+        lock (_sperre)
+            return Lies<Assistentbuch>(speicher.LiesEinstellung(AssistentDatei), AssistentDatei) ?? Application.Assistent.Assistentbuch.Leer;
+    }
+
+    public void Aendere(Func<Assistentbuch, Assistentbuch> aenderung)
+    {
+        lock (_sperre)
+            speicher.SchreibeEinstellung(AssistentDatei, Bytes(aenderung(Assistentbuch())));
     }
 
     private Dictionary<string, Binancezugang> Zugaenge() => Lies<Dictionary<string, Binancezugang>>(speicher.LiesEinstellung(BinanceDatei), BinanceDatei) ?? [];

@@ -3,6 +3,7 @@ using CryptoTracker.Api.Import;
 using CryptoTracker.Api.Operations;
 using CryptoTracker.Api.Sicherung;
 using CryptoTracker.Application;
+using CryptoTracker.Application.Assistent;
 using CryptoTracker.Application.Identity;
 using CryptoTracker.Application.Import;
 using CryptoTracker.Infrastructure;
@@ -39,6 +40,9 @@ builder.Services.AddSingleton<IDateileser, Dateileser>();
 builder.Services.AddSingleton<Importdienst>();
 builder.Services.AddSingleton<Binanceabruf>();
 builder.Services.AddSingleton<Sicherungsdienst>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Assistent:Kosten").Get<Assistentkosten>() ?? new Assistentkosten());
+builder.Services.AddSingleton<Assistentwerkzeuge>();
+builder.Services.AddSingleton<Assistentdienst>();
 
 if (mitAnmeldung)
 {

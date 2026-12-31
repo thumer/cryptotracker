@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ChevronRight, Download } from 'lucide-react'
+import { ChevronRight, Download, MessagesSquare } from 'lucide-react'
 import { bestandAbfrage } from '../api/abfragen.ts'
 import type { Coin, Personenbestand, Platz, Topfsumme } from '../api/typen.ts'
 import { CoinName, Fehler, Karte, knopfAussehen, Laedt, TopfMarke, Umschalter } from '../ui/Bausteine.tsx'
@@ -33,7 +33,8 @@ export function BestandSeite() {
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4"><h1>Bestand</h1><Link to="/importieren" className={`${knopfAussehen('neben', 'klein')} sm:hidden`}><Download aria-hidden="true" className="size-4" />Einlesen</Link></div>
+        <div className="flex items-center gap-4"><h1>Bestand</h1><Link to="/importieren" className={`${knopfAussehen('neben', 'klein')} sm:hidden`}><Download aria-hidden="true" className="size-4" />Einlesen</Link>
+          <Link to="/assistent" className={`${knopfAussehen('neben', 'klein')} -ml-1 sm:hidden`}><MessagesSquare aria-hidden="true" className="size-4" />Fragen</Link></div>
         {personen.length > 1 ? (
           <Umschalter
             titel="Person"

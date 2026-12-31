@@ -1,9 +1,11 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using CryptoTracker.Application;
+using CryptoTracker.Application.Assistent;
 using CryptoTracker.Application.Diagnostics;
 using CryptoTracker.Application.Email;
 using CryptoTracker.Application.Import;
+using CryptoTracker.Infrastructure.Assistent;
 using CryptoTracker.Infrastructure.Email;
 using CryptoTracker.Infrastructure.Identity;
 using CryptoTracker.Infrastructure.Import;
@@ -11,6 +13,7 @@ using CryptoTracker.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CryptoTracker.Infrastructure;
 
@@ -62,6 +65,8 @@ public static class DependencyInjection
         services.AddSingleton<IImportablage>(beispiel);
         services.AddSingleton<ITageskurse>(beispiel);
         services.AddSingleton<IBinancezugaenge>(beispiel);
+        services.AddSingleton<IAssistentablage>(beispiel);
+        services.AddSingleton<IAssistentmodell, Beispielmodell>();
         return services.AddSingleton<Func<HttpMessageHandler>>(() => new Beispielboerse());
     }
 
@@ -72,6 +77,11 @@ public static class DependencyInjection
         services.AddSingleton<INachweisablage>(s => s.GetRequiredService<Datenablage>());
         services.AddSingleton<ISicherungsquelle>(s => s.GetRequiredService<Datenablage>());
         services.AddSingleton<IImportablage>(s => s.GetRequiredService<Datenablage>());
+        services.AddSingleton<IAssistentablage>(s => s.GetRequiredService<Datenablage>());
+        services.AddSingleton<IAssistentmodell>(s => new FoundryModell(
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan },
+            new DefaultAzureCredential(), s.GetRequiredService<IConfiguration>().GetSection(FoundryOptions.SectionName).Get<FoundryOptions>() ?? new FoundryOptions(),
+            s.GetRequiredService<ILogger<FoundryModell>>()));
         return services.AddSingleton<IBinancezugaenge>(s => s.GetRequiredService<Datenablage>());
     }
 
