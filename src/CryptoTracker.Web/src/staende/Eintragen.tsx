@@ -7,7 +7,7 @@ import { heute } from '../import/Zeitraumfelder.tsx'
 import { CoinName, eingabefeld, Fehler, Hinweis, Karte, Knopf, Laedt, Zahlenfeld } from '../ui/Bausteine.tsx'
 import { cx } from '../ui/cx.ts'
 import { anzahl, datum, menge } from '../ui/format.ts'
-import { ausBild, gesetzt, kuerzelAus, mengen, zeilen, type Eingabezeile } from './eingabe.ts'
+import { ausBild, gesetzt, gleicherCoin, kuerzelAus, mengen, zeilen, type Eingabezeile } from './eingabe.ts'
 
 export function Eintragen({ wallet: w, mitBildern, onFertig }: { wallet: Walletstaende; mitBildern: boolean; onFertig: () => void }) {
   const [tag, setTag] = useState(heute)
@@ -82,7 +82,7 @@ export function Eintragen({ wallet: w, mitBildern, onFertig }: { wallet: Wallets
 function NeuerCoin({ vorhanden, onNeu }: { vorhanden: string[]; onNeu: (symbol: string) => void }) {
   const [text, setText] = useState('')
   const symbol = kuerzelAus(text)
-  const doppelt = symbol !== null && vorhanden.includes(symbol)
+  const doppelt = symbol !== null && vorhanden.some((v) => gleicherCoin(v, symbol))
   const nimm = () => { if (symbol && !doppelt) { onNeu(symbol); setText('') } }
   return (
     <div className="border-t border-line px-4 py-3 sm:px-5">

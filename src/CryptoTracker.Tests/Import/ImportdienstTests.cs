@@ -314,6 +314,28 @@ public sealed class ImportdienstTests : IDisposable
     }
 
     [Fact]
+    public async Task EigenerEintragUndStand_UebernehmenDieVorhandeneSchreibweise()
+    {
+        var vorschau = _dienst.Pruefe(Binance, [Datei(Fund.Ein(Am(2026, 2, 1), "MiniCoin", 5m, null, null, Einstufung.OhneKosten))], []);
+        await _dienst.SpeichereAsync(vorschau.Id, Neue(vorschau), default);
+
+        await _dienst.TrageEinAsync(new(Binance, true, new DateOnly(2026, 3, 1), new TimeOnly(12, 0), "MINICOIN", 2m, 0m, Einstufung.OhneKosten, null, null, null, null), default);
+        var coins = _daten.Lade().Ergebnis.Bestand.Where(p => p.Symbol.Equals("minicoin", StringComparison.OrdinalIgnoreCase)).ToList();
+        coins.Should().OnlyContain(p => p.Symbol == "MiniCoin");
+        coins.Sum(p => p.Menge).Should().Be(7m);
+
+        var staende = new Standdienst(_daten, _daten, TimeProvider.System);
+        staende.Merke(Binance, new DateOnly(2026, 3, 2), [new Coinmenge(" minicoin ", 7m)], null);
+        staende.Uebersicht().Single(w => w.Wallet == Binance).Staende.Single(s => s.Tag == new DateOnly(2026, 3, 2)).Coins.Where(c => c.Echt is not null).Should().Equal(new Coinvergleich("MiniCoin", 7m, 7m, true));
+
+        // Unbekannte Kürzel stehen groß, und stehen beide Schreibweisen in den Daten, gilt die eingegebene.
+        var daten = _daten.Zeilen();
+        Kuerzel.Lies("neu", daten).Should().Be("NEU");
+        Kuerzel.Lies(null, daten).Should().BeEmpty();
+        Kuerzel.Lies("MINICOIN", daten with { Transaktionen = [.. daten.Transaktionen, daten.Transaktionen[0] with { Symbol = "MINICOIN" }] }).Should().Be("MINICOIN");
+    }
+
+    [Fact]
     public async Task EigenerEintrag_BrauchtSinnvolleAngaben()
     {
         var gut = new Eigeneintrag(Binance, false, new DateOnly(2026, 3, 1), new TimeOnly(12, 0), "SOL", 1m, 0.1m, Einstufung.Verloren, null, null, null, null);

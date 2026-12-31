@@ -15,6 +15,11 @@ test('Coins laut Anwendung stehen immer da, leere zählen nicht als geprüft, nu
   assert.deepEqual(mengen(alle), [{ symbol: 'BTC', menge: 0 }, { symbol: 'DOT', menge: 3 }])
 })
 
+test('Eine andere Schreibweise ist kein zweiter Coin', () => {
+  const eingaben = ausBild([{ symbol: 'MiniCoin', echt: 1, unsicher: false }], [{ symbol: 'MINICOIN', menge: 7, unsicher: false }])
+  assert.deepEqual(zeilen([{ symbol: 'MiniCoin', menge: 5 }], eingaben), [{ symbol: 'MiniCoin', echt: 7, unsicher: false }])
+})
+
 test('Text und Aufteilung eines Stands', () => {
   const c = (symbol: string, echt: number | null, stimmt: boolean) => ({ symbol, echt, berechnet: 1, stimmt, unterschied: 0 })
   const stand: Standansicht = { id: 'a', tag: '2026-12-30', zeit: '2026-12-30T17:00:00Z', quelle: 'Eingetragen', notiz: null, abweichungen: 1, coins: [c('A', 2, false), c('B', 1, true), c('C', null, false)] }

@@ -66,7 +66,8 @@ public sealed class Standdienst(IGrundlagenquelle quelle, IImportablage ablage, 
             throw new Importablehnung("Der Tag liegt in der Zukunft.");
         if (tag.Year < 2009)
             throw new Importablehnung("Vor 2009 gab es noch keine Coins. Bitte den Tag prüfen.");
-        var liste = mengen.Select(m => m with { Symbol = (m.Symbol ?? "").Trim().ToUpperInvariant() }).ToList();
+        var daten = ablage.Zeilen();
+        var liste = mengen.Select(m => m with { Symbol = Kuerzel.Lies(m.Symbol, daten) }).ToList();
         if (liste.Count is 0 or > MeisteCoins)
             throw new Importablehnung("Bitte bei mindestens einem Coin eintragen, wie viel wirklich da ist.");
         if (liste.FirstOrDefault(m => !IstKuerzel(m.Symbol)) is { } falsch)

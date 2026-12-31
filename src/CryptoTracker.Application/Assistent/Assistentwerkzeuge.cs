@@ -133,7 +133,7 @@ public sealed class Assistentwerkzeuge(IGrundlagenquelle quelle, IKursquelle kur
         var grundlage = quelle.Lade();
         var namen = new Walletnamen(grundlage.Entscheidungen);
         var wallet = grundlage.Entscheidungen.Wallets.FirstOrDefault(w => Passt(a.Text("person") ?? "", w.Person) && Passt(a.Text("wallet") ?? "", namen.Name(w.Name)));
-        var coin = a.Text("coin")?.ToUpperInvariant();
+        var coin = a.Text("coin") is { } text ? Kuerzel.Lies(text, ablage.Zeilen()) : null;
         if (wallet is null || coin is null || a.Dezimal("menge") is not { } menge)
             return new { fehler = "Person, Wallet, Coin und Menge müssen so angegeben sein wie in bestand_lesen." };
         if ((a.Dezimal("kurs") ?? (await kurse.LadeAsync(abbruch)).Fuer(coin)) is not { } kurs)
